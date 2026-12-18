@@ -4,13 +4,17 @@
 
 % =============================================================================
 % Bib key of the source paper: carvalho2026activation_space_detection_displacement
-% (not cited in the text yet: the paper is under double-blind review at TMLR;
-% decide whether the thesis may cite it before the deposit).
+% (cited in the opening; under review at Artificial Intelligence (AIJ), whose
+% manuscript names the authors. Update the entry if the paper is accepted).
+% Code and metrics: carvalho2026code (Zenodo), \advrepourl (GitHub).
 %
 % Chapter source: "Activation-Space Adversarial Detection in a Vision
-% Transformer Measures Displacement, Not Meaning" (TMLR submission),
-% repository interp_adv_tmlr_2026, main.tex at commit 833c357 (2026-11-16).
-% To resynchronize: git -C ../interp_adv_tmlr_2026 diff 833c357 -- main.tex figures/
+% Transformer Measures Displacement, Not Meaning" (AIJ submission; the
+% repository keeps the name of the earlier TMLR target),
+% repository interp_adv_tmlr_2026, main.tex at commit 045880d (2026-12-09).
+% The chapter was built from 833c357 (2026-11-16); 833c357..045880d was checked
+% on 2026-12-17: template, abstract and wording changes, no new results.
+% To resynchronize: git -C ../interp_adv_tmlr_2026 diff 045880d -- main.tex figures/
 %
 % This file was rebuilt on that source on 2026-11-16 (Phase 1). It replaces the
 % chapter written from the July version of the paper (v06), which is in the git
@@ -67,6 +71,8 @@ the benign perturbations are matched to the attack in this activation
 displacement, each benign family is at least as separable from clean images as
 the attack (Figure~\ref{fig:adv-controls}). The probe detects successful and
 failed attacks equally, and the SAE is not necessary for any of these results.
+This chapter is based on an article under review
+\cite{carvalho2026activation_space_detection_displacement}.
 % [EST — preview of sec:adv-usual, sec:adv-amplification, sec:adv-main, sec:adv-reads]
 
 The size of the displacement does not determine detection. A smaller
@@ -338,7 +344,10 @@ $\{0,3,6,9,10,11\}$; block~10, \texttt{mlp\_10}, is the probed layer of the
 main result. Every activation is mean-pooled over the $197$ tokens, which
 limits what the probe can see (Section~\ref{sec:adv-scope}). All runs use
 seed~42 unless a five-seed protocol is stated, and
-Figure~\ref{fig:adv-setup} shows the setup.
+Figure~\ref{fig:adv-setup} shows the setup. The code, the configuration files
+and the per-run metric files that give the numbers of the article on which this
+chapter is based are openly available\footnote{\url{\advrepourl}} and archived
+on Zenodo \cite{carvalho2026code}.
 % src: config/base.yaml; experiments/2026-06-22_sae-residual-decomp/params.yaml [EST]
 
 \input{figures/interp_adv/measurement_setup}

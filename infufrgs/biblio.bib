@@ -11,12 +11,18 @@
 }
 
 @inproceedings{carvalho2025inducing_grokking_distribution_shifts,
-  author    = {Carvalho, Breno W. and d'Avila Garcez, Artur and Lamb, Luis C. and Brazil, Emilio Vital},
+  author    = {Carvalho, Breno W. and d'Avila Garcez, Artur and Lamb, Lu{\'i}s C. and Brazil, Emilio Vital},
   title     = {Inducing Grokking with Distribution Shifts},
-  booktitle = {IEEE International Conference on Tools with Artificial Intelligence (ICTAI)},
-  year      = {2025}
+  booktitle = {2025 IEEE 37th International Conference on Tools with Artificial Intelligence (ICTAI)},
+  address   = {Athens, Greece},
+  publisher = {IEEE},
+  pages     = {222--229},
+  year      = {2025},
+  doi       = {10.1109/ICTAI66417.2025.00036}
 }
 
+% PROPOSAL AND PRESENTATION ONLY: do not cite in the thesis. This preprint became
+% carvalho2026activation_space_detection_displacement; its 0.90 ROC-AUC was a bug.
 @article{carvalho2026interpretable_stego_detection_sae,
   author  = {Carvalho, Breno W. and d'Avila Garcez, Artur and Lamb, Luis C. and Brazil},
   title   = {Interpretable Detection of Steganographic Adversarial Perturbations in Vision Models Using Sparse Autoencoders},
@@ -1090,12 +1096,24 @@ series = {AISec '17}
   doi     = {10.1177/1745691612463078}
 }
 
-% Source paper of chapters/interp_adv.tex (TMLR submission, under review).
+% Source paper of chapters/interp_adv.tex (under review at Artificial Intelligence, AIJ).
+% On acceptance, change the entry type to article, with journal, year and doi, same key.
 % Supersedes carvalho2026interpretable_stego_detection_sae, whose title names a
 % result that turned out to be a bug.
 @unpublished{carvalho2026activation_space_detection_displacement,
   author = {Carvalho, Breno W. and d'Avila Garcez, Artur and Lamb, Lu{\'i}s C.},
   title  = {Activation-Space Adversarial Detection in a Vision Transformer Measures Displacement, Not Meaning},
-  note   = {Manuscript under review},
+  note   = {Manuscript submitted to \emph{Artificial Intelligence}, under review},
   year   = {2026}
+}
+
+% Code and per-run metrics of chapters/interp_adv.tex.
+@misc{carvalho2026code,
+  author       = {Carvalho, Breno W. and d'Avila Garcez, Artur and Lamb, Lu{\'i}s C.},
+  title        = {Code and per-run metrics for ``{Activation-Space Adversarial Detection in a Vision Transformer Measures Displacement, Not Meaning}''},
+  howpublished = {Zenodo},
+  note         = {Software, version v1.0-aij-submission. DOI: 10.5281/zenodo.24977364},
+  year         = {2026},
+  month        = dec,
+  url          = {https://doi.org/10.5281/zenodo.24977364}
 }

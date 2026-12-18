@@ -36,7 +36,6 @@
 \usepackage{mathtools}
 \usepackage{amssymb}
 \usepackage{xcolor}
-\usepackage{cite}
 \usepackage{mathrsfs}
 \usepackage[chapter]{algorithm}
 \usepackage{algorithmic}
@@ -48,6 +47,8 @@
 \definecolor{ben}{RGB}{20,130,110}
 
 \newcommand{\repourl}{https://github.com/brenowca/grokking_explained}
+% Code of the adversarial-detection study (chapters/interp_adv.tex)
+\newcommand{\advrepourl}{https://github.com/brenowca/interp_adversarial_image}
 
 % Macro for the activation-displacement specificity gap used in the adversarial-detection chapter.
 \newcommand{\dauc}{\Delta_{\mathrm{AUC}}}
@@ -67,8 +68,8 @@
 %
 % Informações gerais
 %
-\title{Towards a Local Interpretation of Attention Based Neural Models}
-\translatedtitle{Towards Local Interpretation of Attention Based Neural Models}
+\title{Towards a Local Interpretation of Attention-Based Neural Models: Evidence from Grokking and Adversarial Detection}
+\translatedtitle{Rumo a uma interpretação local de modelos neurais baseados em atenção: evidências de grokking e de detecção adversarial}
 
 \author{Carvalho}{Breno William Santos Rezende de}
 % alguns documentos podem ter varios autores:
@@ -77,7 +78,7 @@
 
 % orientador e co-orientador são opcionais (não diga isso pra eles :))
 \advisor[Prof.~Dr.]{Lamb}{Luís}
-\coadvisor[Prof.~Dr.]{D'Avilla}{Artur}
+\coadvisor[Prof.~Dr.]{d'Avila Garcez}{Artur}
 
 %\date{May}{2025}
 
@@ -189,12 +190,12 @@
     \subfile{chapters/background}
 
 %\part{Understanding}
-\chapter{Dynamics of Emergence: Weird training phenomena}%: Using interpretability and statistical tools}
+\chapter{Grokking on demand: late generalization under distribution shift}%: Using interpretability and statistical tools}
 % \chapter{Interesting learning phenomena}
     \label{chpt:learning_phenomena}
     \subfile{chapters/learning_phenomena}
 
-\chapter{Disturbances in meaning: what activation-space adversarial detection measures}
+\chapter{What does activation-space adversarial detection measure?}
 % \chapter{Interesting learning phenomena}
     \label{chpt:interp_adv}
     \subfile{chapters/interp_adv}
