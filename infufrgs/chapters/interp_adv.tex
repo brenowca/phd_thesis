@@ -100,6 +100,27 @@ as the change of the label.
   \label{fig:adv-controls}
 \end{figure}
 
+\paragraph*{Contributions.}
+The chapter makes four contributions. First, it measures, for each example,
+the activation displacement that a probe reads, and shows that the usual
+control, matched in input norm, is not matched in that quantity. Second, it
+introduces the displacement-matched control, under which the detection
+advantage of the attack over benign perturbations disappears. Third, it shows
+that detection does not depend on whether the attack changes the label, and
+that what remains at equal displacement is a direction, which an attacker who
+knows the probe can avoid. Fourth, it states a rule for the evaluation of
+activation-space detectors: measure the per-example displacement that the
+detector reads, and match the controls there.
+
+\paragraph*{What comes from the article and what is only in the thesis.}
+The five steps of Sections~\ref{sec:adv-usual} to~\ref{sec:adv-attackers}
+follow the article under review, of which the author of this thesis is the
+first author. Four parts are reported only here: the verified input match of
+each benign family (Table~\ref{tab:adv-input-match}), the sweeps over layers
+and representations (Section~\ref{sec:adv-layers}), the runs of the two
+pre-specified rules at the frozen budget (Section~\ref{sec:adv-provenance}),
+and the two measurement bugs (Section~\ref{sec:adv-bugs}).
+
 Section~\ref{sec:adv-hypotheses} states the confound, the two hypotheses and
 the structure of the argument. Section~\ref{sec:adv-background} gives the
 background specific to this study, and Section~\ref{sec:adv-instrument} defines
@@ -160,31 +181,33 @@ the probed layer.
 
 Two hypotheses compete for the same observations.
 
-\paragraph*{The introspection hypothesis ($H_{M}$).}
+\paragraph*{The meaning hypothesis.}
 The probe reads adversarial \emph{meaning}: the property that makes an example
-adversarial, which we operationalize as the change of the label. Under $H_{M}$,
+adversarial, which we operationalize as the change of the label. Under this
+hypothesis,
 the attack stays more detectable than benign perturbations that are equal in
 the quantity that the probe reads, successful attacks are more detectable than
 failed ones, and the signal is in the part of the displacement that changes the
 logits. This is the hypothesis that was written first: before any run, two
-predictions of $H_{M}$ were pre-specified with fixed decision rules, H1
-(detection does not depend on the attack budget) and H2 (a large detection
-advantage in the input-matched control). Section~\ref{sec:adv-provenance}
+of its predictions were pre-specified with fixed decision rules, the
+\emph{budget-invariance rule} (detection does not depend on the attack budget)
+and the \emph{specificity rule} (a large detection advantage in the
+input-matched control). Section~\ref{sec:adv-provenance}
 gives the rules and their outcome. % [PRE]
 
-\paragraph*{The displacement hypothesis ($H_{D}$).}
+\paragraph*{The displacement hypothesis.}
 The probe reads the activation displacement $\Delta a$ along a direction that
 it learns, and the change of the label has no role in what it reads.
 Adversarial optimization is one cause of a large displacement, and nothing
-more. $H_{D}$ has two parts, and each can fail. First, at equal
+more. The hypothesis has two parts, and each can fail. First, at equal
 $\lVert\Delta a\rVert$ the attack has no detection advantage over benign
 perturbations. Second, detection does not depend on the functional effect of
 the attack. The scope of the instrument, a linear probe on mean-pooled
-activations, is part of the statement: $H_{D}$ makes no claim about what a
+activations, is part of the statement: the hypothesis makes no claim about what a
 non-linear or a token-level probe would see (Section~\ref{sec:adv-scope}).
 
-\paragraph*{What $H_{D}$ does not say.}
-$H_{D}$ does not say that the detection AUC is a function of
+\paragraph*{What the displacement hypothesis does not say.}
+It does not say that the detection AUC is a function of
 $\lVert\Delta a\rVert$ alone. An earlier formulation of this study did say so,
 and the data reject it: the scalar norms are near chance
 (Section~\ref{sec:adv-reads}), an attack with a displacement at the benign
@@ -208,8 +231,8 @@ states one objection and gives an experiment whose outcome would differ if the
 objection were correct
 \cite{platt1964strong_inference,shadish2002experimental_designs}
 (Table~\ref{tab:adv-flow}). The order of the steps is the order of the
-argument, not the order in which the experiments were run; the tests of $H_{D}$
-are exploratory, and Section~\ref{sec:adv-provenance} gives the status of each
+argument, not the order in which the experiments were run; the tests of the
+displacement hypothesis are exploratory, and Section~\ref{sec:adv-provenance} gives the status of each
 test.
 
 \begin{table}[ht]
@@ -474,9 +497,16 @@ input-matched control and at high displacement in the displacement-matched
 control; and the watermark control is at low displacement. No standard attack
 occupies the adversarial, low-displacement cell;
 Section~\ref{sec:adv-attackers} occupies it by construction.
-% NOTE: the non-adversarial row is labelled "not optimized against the
-% classifier" because the rate at which the displacement-matched benign
-% families change the label was not measured (paper action point A2).
+The lower row is defined by the absence of optimization against the
+classifier, not by a measured preservation of the label. We did not measure
+the rate at which the displacement-matched benign families change the label,
+and these families are strong corruptions (Table~\ref{tab:adv-params}). The
+displacement-matched control therefore compares perturbations that were
+optimized against the classifier with perturbations that were not; the test
+that isolates the change of the label is the success split of
+Section~\ref{sec:adv-success}.
+% Paper action point A2: measure the label-change rate and the realized input
+% norms of the displacement-matched families.
 
 \begin{table}[ht]
   \centering
@@ -544,13 +574,14 @@ $\lVert\hat{a}\rVert_2$, $\lVert z\rVert_1$).
 % trained on clean data is not a projection onto a manifold; the wording was
 % dropped here (the paper still carries it in its SAE appendix: action point B12).
 
-\paragraph*{SAE health gates.}
-Every comparison on $z$, $\hat{a}$ or $r$ is gated on the health of the SAE:
+\paragraph*{SAE quality criteria.}
+Every comparison on $z$, $\hat{a}$ or $r$ is conditioned on two quality
+criteria of the SAE:
 fraction of variance explained (FVE) $\geq 0.9$ and dead-feature fraction
-$\leq 30\%$; we also report $L_0$, which has no threshold. % [PRE — health gate]
-The SAE at \texttt{mlp\_10} is healthy (FVE $0.938$, $L_0\approx135$, dead
-fraction $3$--$5\%$); away from it, health varies by run, and in practice only
-\texttt{mlp\_10} and \texttt{mlp\_11} pass (early layers reach FVE
+$\leq 30\%$; we also report $L_0$, which has no threshold. % [PRE — quality criteria]
+The SAE at \texttt{mlp\_10} meets both (FVE $0.938$, $L_0\approx135$, dead
+fraction $3$--$5\%$); away from it, the result varies by run, and in practice
+only \texttt{mlp\_10} and \texttt{mlp\_11} meet them (early layers reach FVE
 $0.078$--$0.352$ in the six-layer decomposition).
 % src: magnitude_sweep_metrics.csv; h2_matched_dx_summary.json; 2026-07-21_decomp-6layer [EST]
 % Internal note carried over from the paper: FVE at mlp_0 differs between runs
@@ -589,6 +620,16 @@ same form holds for each representation of Equation~\eqref{eq:adv-decomp},
 with $\Delta a$ replaced by the change of that representation.
 Equation~\eqref{eq:adv-probe} describes the shift of one example; the AUC also
 depends on how these shifts are spread over examples.
+
+Equation~\eqref{eq:adv-probe} is an identity: it holds for every linear probe,
+and by itself it is not a finding. That the probe reads the displacement along
+a learned direction follows from its form. The empirical content of the chapter
+is in three results that the identity does not imply: at equal
+$\lVert\Delta a\rVert$ the attack has no detection advantage over benign
+perturbations (Section~\ref{sec:adv-main}); detection does not depend on
+whether the attack changes the label (Section~\ref{sec:adv-reads}); and the
+direction that a probe learns on FGSM scores Gaussian noise as high as FGSM
+(Section~\ref{sec:adv-collapse}).
 
 \paragraph*{The detection advantage.}
 Throughout, specificity is summarized by the signed quantity
@@ -644,8 +685,8 @@ same picture, with $\dauc = 0.271\pm0.010$ over five seeds
 (Section~\ref{sec:adv-main}).
 % src: 2026-06-29_h2-v2-eps0004 and 2026-07-02_pgd-h2-eps0002 metrics.json; stat_package.json; gap_robustness_summary.csv [EST]
 Without the displacement-matched control, this is the number that one would
-read as adversarial specificity, and it is the strongest evidence for $H_{M}$
-in the study.
+read as adversarial specificity, and it is the strongest evidence for the
+meaning hypothesis in the study.
 
 The input match is verified in the run, not assumed from the parameters of the
 families (Table~\ref{tab:adv-input-match}): the realized per-image input $L_2$
@@ -1116,7 +1157,8 @@ at least as well as FGSM (Section~\ref{sec:adv-main}).
 
 \paragraph*{The refined claim.}
 Together with Section~\ref{sec:adv-main}, this result gives the refined form
-of $H_{D}$: the probe reads the displacement along a learned direction, and at
+of the displacement hypothesis: the probe reads the displacement along a
+learned direction, and at
 equal displacement this direction separates noise-like from smooth
 perturbations. Adversarial optimization is a cause of the large displacement,
 but the probe does not read adversarial meaning.
@@ -1277,7 +1319,7 @@ An attacker who knows the probe evades it by direction at the FGSM budget, and
 the displacement stays at the attack scale; a retrained probe detects these
 examples again. Only the costly minimal-displacement attack removes the
 displacement, and the probe still detects it. The two attackers are the two
-limits of $H_{D}$ stated in Section~\ref{sec:adv-two-hypotheses}: a large
+limits of the displacement hypothesis stated in Section~\ref{sec:adv-two-hypotheses}: a large
 displacement is sufficient for detection by a probe trained on that family,
 not by a fixed probe against an attacker who knows it; and a small
 displacement does not imply that the example is not detected.
@@ -1383,7 +1425,7 @@ this explanation is a conjecture.
 Table~\ref{tab:adv-dx-layers} gives $\dauc$ on $a$ at each layer in the
 displacement-matched control. Table~\ref{tab:adv-matched-dx} gives the same
 control on $z$, with the FVE of the SAE at each layer. Only \texttt{mlp\_10}
-and \texttt{mlp\_11} pass the health gate, and the caveat of
+and \texttt{mlp\_11} meet the SAE quality criteria, and the caveat of
 Section~\ref{sec:adv-dx-layers} applies to both tables: the match is
 calibrated at \texttt{mlp\_10}.
 % src: experiments/2026-07-22_h2-matched-dx/outputs/h2_matched_dx_summary.json [EST — E1]
@@ -1391,7 +1433,7 @@ calibrated at \texttt{mlp\_10}.
 \begin{table}[ht]
   \centering
   \caption{Displacement-matched control on the latents $z$, seed 42.
-  $^{\dagger}$FVE below the $0.9$ health gate: these cells are reported for
+  $^{\dagger}$FVE below the $0.9$ quality criterion: these cells are reported for
   completeness only. Five-seed replication: $\dauc = -0.063\pm0.003$ at
   \texttt{mlp\_10} and $-0.076\pm0.005$ at \texttt{mlp\_11}.}
   \label{tab:adv-matched-dx}
@@ -1452,21 +1494,22 @@ Sections~\ref{sec:adv-usual} to~\ref{sec:adv-attackers}. A test is
 \emph{pre-specified} when its hypothesis and decision rule were committed to
 the version-controlled project repository before the run; this is not a formal
 registration with a third party. Before any run, we pre-specified two
-predictions of $H_{M}$ with fixed decision rules; the rules are never
+predictions of the meaning hypothesis with fixed decision rules; the rules are
+never
 evaluated again on later data.
 % src: EXPERIMENT_PLAN_ATTACKS.md (rev. 2026-07-21, rule block); PLAN.md; DESIGN_CHOICES.md [PRE]
 
 \paragraph*{The two rules.}
-\emph{H1 (budget invariance)} passes if, over $\varepsilon\leq0.012$, the
+The \emph{budget-invariance rule} passes if, over $\varepsilon\leq0.012$, the
 correlation between $\varepsilon$ and the AUC is near zero ($|\rho|<0.3$), the
 variance of the AUC is below $10^{-3}$, and the mean AUC is above $0.95$.
-\emph{H2 (adversarial specificity)} passes if, at the frozen budget
+The \emph{specificity rule} passes if, at the frozen budget
 $\varepsilon{=}0.012$ and against benign families of matched nominal $L_2$,
 $\dauc>0.3$ and the most detectable benign family is below AUC $0.7$.
 % src: PLAN.md; DESIGN_CHOICES.md (frozen-gate definitions) [PRE]
 
-\paragraph*{H1 fails.}
-H1 fails all three of its criteria for FGSM and PGD, because the AUC rises
+\paragraph*{The budget-invariance rule fails.}
+The rule fails all three of its criteria for FGSM and PGD, because the AUC rises
 monotonically with the budget: from $0.670$ to $1.000$ for FGSM, with
 saturation at $\varepsilon\geq0.012$, and from $0.663$ to $1.000$ for PGD
 (Table~\ref{tab:adv-h1}, Figure~\ref{fig:adv-h1}). The mean over the five
@@ -1474,7 +1517,7 @@ budgets $\varepsilon\leq0.012$ is about $0.88$ for FGSM, below the floor.
 % src: both magnitude_sweep_metrics.csv; RESEARCH_LOG.md (corrected re-run verdict) [PRE — gate fails]
 % The 0.88 is arithmetic on the five FGSM values (0.670, 0.785, 0.932, 0.996, 1.000).
 
-\paragraph*{H2 fails, at the frozen budget and below it.}
+\paragraph*{The specificity rule fails, at the frozen budget and below it.}
 At the frozen budget the attack is at the ceiling (FGSM $0.9999$), and every
 benign family of comparable nominal magnitude is detected at $0.85$--$0.94$
 (JPEG $0.939$, dropout $0.921$, blur $0.910$, noise $0.847$). $\dauc = 0.061$,
@@ -1488,16 +1531,16 @@ is below $0.3$, and the most detectable benign family (blur, $0.733$) is above
 $0.7$ (Section~\ref{sec:adv-usual}). The input-matched $\dauc$ also passes a third pre-specified rule, a robustness criterion
 ($\dauc-2\sigma > 0.05$ at $\varepsilon\in\{0.002,0.004\}$, at mid and late
 layers, over five seeds); this rule tests whether a detection advantage
-exists, and H2 tests whether it is large.
+exists, and the specificity rule tests whether it is large.
 % src: gap_robustness_summary.csv; DESIGN_CHOICES.md D12 (G5.3, frozen 2026-07-02) [PRE — G5.3 passes]
 
 \begin{table}[ht]
   \centering
-  \caption{H1 budget sweep: detection AUC of the clean-vs-attack probe on $z$
+  \caption{Budget sweep of the budget-invariance rule: detection AUC of the clean-vs-attack probe on $z$
   at \texttt{mlp\_10} (grouped 5-fold cross-validation, $N{=}3200$ per task)
   and attack success rate (ASR), for FGSM and PGD. The AUC rises with
   $\varepsilon$ and saturates (FGSM at $\varepsilon\geq0.012$, PGD at
-  $\varepsilon\geq0.016$); H1 predicted a constant AUC.}
+  $\varepsilon\geq0.016$); the rule predicted a constant AUC.}
   \label{tab:adv-h1}
   \small
   \begin{tabular}{@{}ccccc@{}}
@@ -1532,21 +1575,25 @@ exists, and H2 tests whether it is large.
 \end{figure}
 
 \paragraph*{What the failures show.}
-The two rules fail, for two attacks. This eliminates $H_{M}$ in the form that
-was pre-specified, and it is weak evidence for $H_{D}$, for two reasons. The
-first is saturation: when the AUC is at the ceiling, H1 cannot separate a
+The two rules fail, for two attacks. This eliminates the meaning
+hypothesis in the form that was pre-specified, and it is weak evidence for the
+displacement hypothesis, for two reasons. The
+first is saturation: when the AUC is at the ceiling, the budget-invariance rule
+cannot separate a
 detector of displacement from a detector of adversarial structure that grows
-with $\varepsilon$, and the $\dauc$ of H2 is measured against the ceiling. The
+with $\varepsilon$, and the $\dauc$ of the specificity rule is measured against
+the ceiling. The
 success split of Section~\ref{sec:adv-success} answers the first reading, and
 the runs at $\varepsilon\approx0.002$--$0.004$ answer the second. The second
-reason is logical. Because the two rules test $H_{M}$, their failure is only
-consistent with $H_{D}$ and does not test it. A test counts as evidence for $H_{D}$ only if it
-could have failed under $H_{D}$ \cite{mayo2018severe_testing}; this is the
+reason is logical. Because the two rules test the meaning hypothesis, their
+failure is only consistent with the displacement hypothesis and does not test
+it. A test counts as evidence for a hypothesis only if it could have failed
+under that hypothesis \cite{mayo2018severe_testing}; this is the
 method of strong inference with multiple working hypotheses
 \cite{platt1964strong_inference,chamberlin1890multiple_working_hypotheses}.
-For this reason, the failures of H1 and of H2 carry less weight than the
+For this reason, the failures of the two rules carry less weight than the
 displacement-matched control (Section~\ref{sec:adv-main}). The later
-experiments test predictions of $H_{D}$ itself: the displacement-matched
+experiments test predictions of the displacement hypothesis itself: the displacement-matched
 control (Section~\ref{sec:adv-main}), the success split and the head split
 (Sections~\ref{sec:adv-success} and~\ref{sec:adv-head-split}), and the
 collapse test (Section~\ref{sec:adv-collapse}). These experiments are
@@ -1578,7 +1625,7 @@ measured per-image $L_2$ was about $284$, against the $20$ that the budget
 implies, and the clipped images were far from every clean image, in a way that
 did not depend on $\varepsilon$. The detector read this artefact. The sweep
 before the fix was therefore \emph{flat} at AUC $\approx 0.88$, a false
-confirmation of H1: the artefact added about $0.23$ AUC at
+confirmation of the budget-invariance rule: the artefact added about $0.23$ AUC at
 $\varepsilon{=}0.001$ and only $0.02$ at $0.032$, and it cancelled the true
 trend with the budget.
 % src: RESEARCH_LOG.md 2026-04-23 (delta table) [EST]
@@ -1589,8 +1636,8 @@ Table~\ref{tab:adv-h1}.
 % src: src/adv_interp/attacks/fgsm.py [EST]
 The rule: measure the realized perturbation norm and compare it with the
 budget \emph{before} reporting a detection number. With the bug, the flat
-sweep would have passed the two invariance criteria of the pre-specified H1
-rule (correlation and variance) on an artefact, and failed only the criterion
+sweep would have passed the two invariance criteria of the pre-specified
+budget-invariance rule (correlation and variance) on an artefact, and failed only the criterion
 on the mean AUC.
 
 \paragraph*{The first-key bug: the SAE was trained on a different layer from
@@ -1665,6 +1712,21 @@ an earlier multi-seed run (standard deviation of $\dauc$ $\approx0.02$), is a
 choice.
 % src: interp_adversarial_image/DESIGN_CHOICES.md D12 (G5.3 rationale)
 
+\paragraph*{The benign families of the displacement-matched control.}
+To reach the displacement of the attack, the benign families need strong
+parameters (Table~\ref{tab:adv-params}), and the rate at which they change the
+label was not measured. If that rate is high, the families are benign only in
+the sense that they were not optimized against the classifier. The conclusion
+that the probe does not read the change of the label does not rest on this
+control alone: it rests on the success split and on the head split.
+
+\paragraph*{Scope of the SAE.}
+The SAE is a single instance, trained on $1600$ mean-pooled activation vectors
+of the clean images of the detection tasks, with no clean image held out from
+it (Section~\ref{sec:adv-sae}).
+Statements about the SAE are statements about this SAE; a sparse autoencoder
+trained on more data, or on token-level activations, may behave differently.
+
 \paragraph*{Scope of the instrument.}
 Every absence claim is scoped to a linear probe on mean-pooled activations,
 and pooling can hide localized signal (Section~\ref{sec:adv-scope}). The
@@ -1676,13 +1738,13 @@ and the head split.}
 
 \paragraph*{Scope of the runs.}
 The displacement-matched control is replicated over five seeds, at six layers
-on $a$ and at the two layers where the SAE passes its health gate on $z$; it
+on $a$ and at the two layers where the SAE meets its quality criteria on $z$; it
 is calibrated at \texttt{mlp\_10} and matches the mean displacement over
 images, not the displacement of each image. The collapse test, CW, the
 minimal-displacement attack, the token-level probe and the head split are
 single-seed; the adaptive attack uses one budget, and its transfer to the
-clean-vs-FGSM probe is measured in three of five seeds. The SAE health gate
-passes only at \texttt{mlp\_10} and \texttt{mlp\_11}, the per-layer FVE
+clean-vs-FGSM probe is measured in three of five seeds. The SAE meets its
+quality criteria only at \texttt{mlp\_10} and \texttt{mlp\_11}, the per-layer FVE
 disagrees between runs at early layers, and the SAE is trained on the clean
 images of the detection tasks (Section~\ref{sec:adv-sae}). We use one dataset
 (CIFAR-10, upsampled, over an ImageNet-pretrained backbone), one ViT
