@@ -1,52 +1,44 @@
 \chapter{Resumo expandido}
 
-\noindent
-
-\vspace{0.8em}
-\noindent
-Esta proposta de tese investiga interpretabilidade local em modelos neurais baseados em atenção, com foco em três eixos complementares: (i) dinâmica de aprendizagem e emergência de generalização tardia (grokking), (ii) controle comportamental por restrições neuro-simbólicas, e (iii) diagnóstico de mudanças de distribuição e perturbações adversariais a partir de sinais internos do modelo. O problema central é que modelos modernos apresentam alto desempenho prático, mas ainda carecemos de métodos confiáveis para explicar, em nível local, por que uma saída específica foi produzida, como estruturas internas emergem durante o treinamento e como intervir com baixo efeito colateral.
+% Reescrito em 2026-12-18 para a tese (o texto anterior era o da proposta).
 
 \section*{Motivação e problema}
-Em aplicações reais, desempenho médio não é suficiente: é necessário compreender falhas, antecipar degradações e justificar decisões em casos individuais. Métodos de interpretabilidade pós-hoc frequentemente oferecem explicações plausíveis, porém nem sempre fiéis aos mecanismos internos do modelo. Em contrapartida, abordagens mecanísticas tendem a ser mais rigorosas, mas exigem protocolos de avaliação claros para conectar medições internas a efeitos observáveis no comportamento.
+Redes neurais profundas alcançam o estado da arte em linguagem, visão e tarefas multimodais, mas o seu comportamento ainda é explicado, em geral, depois do fato e por meio de categorias: o modelo generalizou tarde \emph{por causa da regularização}; o detector disparou \emph{porque a entrada é adversarial}. Explicações desse tipo são plausíveis, e plausibilidade não é fidelidade: uma explicação pode concordar com a intuição e não descrever aquilo a que o modelo, ou o instrumento que o lê, de fato responde.
 
-Neste contexto, esta tese parte da hipótese de que comportamentos de alto nível emergem de estruturas internas parcialmente identificáveis (características, circuitos e padrões de ativação) que podem ser medidas, alinhadas entre camadas e usadas para diagnóstico e controle local. A contribuição proposta não é uma promessa de interpretabilidade global completa, mas um arcabouço experimentalmente testável para análise e intervenção local, com métricas explícitas e avaliação de trade-offs.
+Esta tese examina dois casos concretos em que isso acontece, um no treinamento e outro na inferência. Em cada um, identifica-se uma grandeza geométrica que a explicação usual deixa sem controle, constrói-se um controle sobre essa grandeza e observa-se que a leitura do fenômeno muda. A grandeza é local nos dois casos: é definida para uma região do espaço de entrada no primeiro estudo e para cada entrada no segundo.
 
-\section*{Objetivos}
-Os objetivos científicos são:
+\section*{Tese e perguntas de pesquisa}
+A tese defendida é que, nos dois fenômenos estudados, a generalização tardia e a detecção adversarial no espaço de ativações, um controle construído sobre a grandeza geométrica da qual o fenômeno depende muda a sua leitura: o que uma explicação categórica atribui a uma propriedade da otimização ou da entrada é explicado por uma grandeza que pode ser medida e controlada. A afirmação é deliberadamente modesta. Ela não diz que as explicações anteriores estão erradas, e as duas grandezas não são o mesmo objeto: a primeira é uma propriedade dos dados, no espaço de entrada; a segunda é uma propriedade do par formado por uma entrada e um modelo, no espaço de ativações.
+
+Duas perguntas organizam o trabalho:
 \begin{enumerate}
-    \item caracterizar mudanças representacionais ao longo do treinamento, especialmente em transições de generalização tardia;
-    \item desenvolver e avaliar um pipeline de steering por restrições lógicas suaves, medindo localidade do efeito e regressões colaterais;
-    \item detectar mudanças de distribuição e ataques a partir de assinaturas internas em ativações/atenção, complementando sinais baseados apenas na saída.
+    \item com a otimização fixa, como a composição do conjunto de treino, e em particular uma mudança controlada entre as distribuições de treino e de teste, determina se e quanta generalização chega depois de o desempenho no treino ter convergido?
+    \item o que mede um detector linear de exemplos adversariais que lê as ativações de um \textit{Vision Transformer}: uma propriedade específica das entradas adversariais, ou o deslocamento que qualquer perturbação de tamanho suficiente produz?
 \end{enumerate}
 
-Esses objetivos são avaliados por métricas comportamentais (acurácia, aderência a restrições, qualidade de geração, ROC-AUC/PR-AUC em detecção) e métricas mecanísticas (esparsidade, erro de reconstrução, estabilidade entre sementes, alinhamento entre camadas e satisfação de regras lógicas).
+\section*{Primeiro estudo: generalização tardia sob mudança de distribuição}
+O \textit{grokking}, ou generalização tardia, é a melhora do desempenho no teste muito depois de o desempenho no treino ter convergido. A literatura o atribui principalmente à escassez de dados, à escala da inicialização e à regularização. Construímos dois conjuntos de dados sintéticos, com quatro classes divididas em subclasses, nos quais a distância entre quaisquer duas subclasses é fixada por construção. No primeiro, todas as subclasses são equidistantes; no segundo, as subclasses de uma mesma classe são mais próximas entre si do que das subclasses de outras classes. Uma fração $f$ das amostras de metade das subclasses é mantida no treino, o que cria uma mudança de distribuição de severidade controlada em relação a um teste balanceado.
 
-\section*{Metodologia proposta}
-A metodologia integra três componentes principais:
+Os resultados vêm de execuções publicadas e de uma grade posterior com dez sementes por configuração e três condições: tratamento, sem mudança de distribuição e estrutura de subclasses embaralhada. No conjunto equidistante, com $500$ amostras ou mais, a generalização tardia só ocorre com a subamostragem: é detectada em oito de dez sementes com $f = 0{,}1$ e $500$ ou $1000$ amostras, e em nenhuma sem a mudança de distribuição. Com as subclasses removidas ($f = 0$), a acurácia nelas fica no nível do acaso. Com uma a doze amostras por subclasse rara, o teste sobe tarde e muito, sem fechar a distância para o treino. Com $100$ ou $200$ amostras, a generalização tardia ocorre mesmo sem mudança de distribuição, que é o regime de escassez descrito na literatura. No segundo conjunto, o modelo generaliza para subclasses removidas sem nenhuma amostra delas, por transferência entre subclasses vizinhas. O momento da transição é praticamente o mesmo em todas as condições: a composição do treino determina quanta generalização chega tarde, não quando.
+
+O capítulo retira duas afirmações do artigo em que se baseia: a de que a mudança de distribuição importa mais do que a escassez e a regularização, que os experimentos não testam, e a de que o fenômeno independe da arquitetura, que o \textit{Transformer} usado no artigo não permitia testar.
+
+\section*{Segundo estudo: o que mede a detecção adversarial no espaço de ativações}
+Treinamos um detector linear sobre as ativações, agregadas pela média, de um classificador \textit{Vision Transformer} (ViT-B/16), diretamente e por meio de um \textit{autoencoder} esparso. O controle usual compara o ataque com perturbações benignas de mesma norma de entrada, e com ele o ataque é mais detectável do que toda perturbação benigna ($\Delta_{\mathrm{AUC}} = 0{,}199$). Esse controle não está equiparado naquilo que o detector lê: com a mesma norma de entrada, o ataque desloca a ativação na camada lida de $3$ a $10$ vezes mais do que uma perturbação benigna.
+
+Quando as perturbações benignas são equiparadas ao ataque nesse deslocamento, cada família benigna é pelo menos tão detectável quanto o ataque, em cinco sementes. A detecção é igual para ataques bem-sucedidos e malsucedidos, e o \textit{autoencoder} esparso não é necessário. O tamanho do deslocamento também não determina a detecção: um ataque construído para minimizar o deslocamento chega à escala benigna e continua detectado, e um atacante que conhece o detector o evita com o deslocamento inalterado. O detector lê o deslocamento ao longo de uma direção aprendida, e não o significado adversarial, testado aqui como a troca do rótulo.
+
+\section*{Contribuições}
 \begin{itemize}
-    \item \textbf{SAEs (Sparse Autoencoders):} extração de códigos esparsos por camada para reduzir polissemia e facilitar interpretação de características latentes;
-    \item \textbf{Cross-layer transcoders:} mapeamento entre espaços latentes de diferentes camadas para medir consistência semântica ao longo da profundidade;
-    \item \textbf{Validadores lógicos (LTN-style):} predicados e regras diferenciáveis usados tanto como critério de avaliação quanto como sinal de controle no processo de geração.
+    \item dois \textit{benchmarks} sintéticos para a generalização tardia, com um gerador em que a geometria das subclasses é escolhida por construção;
+    \item evidência, com sementes e controles, do papel da composição do conjunto de treino na generalização tardia e da transferência entre subclasses vizinhas;
+    \item o controle equiparado em deslocamento para detectores no espaço de ativações, e a evidência de que, sob esse controle, a vantagem de detecção do ataque desaparece;
+    \item evidência sobre o que o detector lê: uma direção, independente do sucesso do ataque;
+    \item uma regra de avaliação: antes de atribuir a um detector a leitura de uma propriedade da entrada, medir o deslocamento por exemplo que ele lê e equiparar os controles nessa grandeza.
 \end{itemize}
 
-O desenho experimental é organizado em três famílias de tarefas: (i) cenários controlados de grokking e distribuição deslocada; (ii) tarefas de geração para steering por restrições; e (iii) cenários de robustez com corrupção/adversarial. Em cada família, são executadas ablações (remoção de cada módulo do pipeline) e comparações com baselines para isolar contribuição causal dos componentes.
-
-\section*{Resultados já obtidos}
-Dois resultados prévios sustentam a viabilidade da proposta. Primeiro, o trabalho \cite{carvalho2025inducing_grokking_distribution_shifts} mostrou que mudanças de distribuição podem induzir grokking de forma sistemática em cenários controlados, com evidências de que estrutura relacional dos dados influencia fortemente a generalização tardia. Segundo, o estudo \cite{carvalho2026activation_space_detection_displacement}, em revisão, mostrou que, em um classificador ViT, a vantagem de detecção de um ataque adversarial sobre perturbações benignas desaparece quando estas são equiparadas ao ataque no deslocamento das ativações: o detector lê o deslocamento ao longo de uma direção aprendida, e não o significado adversarial.
-
-Esses resultados prévios são incorporados nesta tese como base metodológica: uso de ambientes controlados para validar hipóteses mecanísticas e uso de assinaturas latentes esparsas para diagnóstico local.
-
-\section*{Contribuições esperadas}
-As contribuições esperadas da tese são:
-\begin{itemize}
-    \item um framework unificado de interpretabilidade local para modelos baseados em atenção, conectando aprendizado, inferência e controle;
-    \item evidências empíricas sobre como \textit{sparse features} se reorganizam em fases de generalização tardia;
-    \item um protocolo de steering com medição explícita de trade-off entre satisfação de restrições e qualidade de saída;
-    \item sinais diagnósticos práticos para detecção precoce de mudança de regime e perturbação adversarial.
-\end{itemize}
-
-\section*{Riscos e mitigação}
-Os principais riscos incluem instabilidade de \textit{latent features} entre sementes, alinhamento entre camadas sem preservação semântica, degradação de qualidade sob restrições fortes e baixa transferência de assinaturas de ataque para cenários mais realistas. Como mitigação, a proposta prevê múltiplas sementes, avaliação estatística com intervalos de confiança, ablações sistemáticas, calibração de pesos de regras e relato explícito de falhas e limites de generalização.
+\section*{Limitações}
+As evidências são comportamentais: curvas de treino e de teste no primeiro estudo e um detector linear sobre ativações agregadas no segundo; nenhum dos dois identifica um mecanismo. O primeiro estudo usa dados sintéticos, um perceptron multicamadas e uma única configuração do otimizador, e as contagens dependem de uma regra de detecção conservadora. O segundo usa um classificador, um conjunto de dados e um \textit{autoencoder} esparso; o seu controle decisivo é exploratório, replicado em cinco sementes, e a causa da detecção do ataque de deslocamento mínimo permanece em aberto.
 
 \section*{Síntese}
-Em síntese, esta proposta organiza uma agenda experimental para conectar interpretabilidade mecanística e utilidade prática. O foco em critérios locais, mensuráveis e reprodutíveis busca produzir conhecimento acionável para análise, controle e robustez de modelos neurais baseados em atenção, contribuindo para seu uso mais seguro e previsível em aplicações reais.
+Nos dois estudos, uma comparação que deixava uma grandeza geométrica sem controle foi substituída por outra que a controla, e a leitura do fenômeno mudou. As explicações anteriores foram refinadas, não refutadas: a otimização continua associada ao momento da generalização tardia, e a otimização adversarial continua sendo uma causa do deslocamento grande. O que a tese acrescenta é a parte de cada fenômeno que essas explicações não cobriam, expressa em uma grandeza que pode ser escolhida em um experimento, e o método para encontrá-la: medir aquilo a que o fenômeno ou o instrumento responde e equiparar os controles nessa grandeza.
