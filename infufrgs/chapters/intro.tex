@@ -1,4 +1,4 @@
-﻿\documentclass[../ppgc-tese.tex]{subfiles}
+\documentclass[../ppgc-tese.tex]{subfiles}
 \begin{document}
 \begin{flushright}
 \mbox{}%\vfill
@@ -7,96 +7,70 @@
 --- \textsc{Dan~Brown}
 \end{flushright}
 
-% The year is 2026, humanity has made outstanding progress in the field of Artificial Intelligence, AI, but it is arguably in the infancy of its journey to general intelligence.
+% Rewritten on 2026-12-18 for the thesis (the previous text was the
+% introduction of the thesis proposal). Decisions: thread in the modest form
+% (a control built on the right geometric quantity changes the reading of the
+% phenomenon); two research questions, no numbered hypotheses; the steering
+% line of the proposal is mentioned once, as discontinued; registered title
+% kept, with a subtitle.
 
-% There is an important distinction between AI systems and AI learning models.% 
-Attention-based neural networks (e.g., Transformers and related architectures) currently achieve state-of-the-art performance across language, vision, and multimodal tasks \cite{vaswani2017attention,brown2020gpt3,openai2023gpt4,dosovitskiy2021vit,radford2021clip}. Despite their empirical success, we still lack reliable local explanations for why a given model produced a particular output, how internal mechanisms associated with ``reasoning-like'' behavior arise during training, and how interpretability-based tools function as diagnostic signals under perturbation and distribution shift.
+Attention-based neural networks achieve state-of-the-art results in language, vision and multimodal tasks \cite{vaswani2017attention,brown2020gpt3,openai2023gpt4,dosovitskiy2021vit,radford2021clip}. Their behavior is still explained mostly after the fact. When a model generalizes long after it has fitted its training data, or when a detector built on its activations separates attacked inputs from clean ones, an explanation is usually offered in terms of a category: the model generalized late \emph{because of regularization}; the detector fired \emph{because the input is adversarial}. Explanations of this kind are plausible, and plausibility is not faithfulness \cite{jacovi2020faithfulness}: an explanation can agree with intuition and still not describe what the model, or the instrument that reads it, responds to.
 
-Following the Kautz taxonomy \cite{kautz2022thirdaisummer} we are able to build systems that leverage trained models and chain their processing to achieve impressive goals. Those systems mitigate the various shortcomings of current language models, for instance.
+This thesis is about how to tell the difference in two concrete cases. In each, we take a behavior for which a categorical explanation is available, identify a geometric quantity that the explanation leaves uncontrolled, build a control on that quantity, and observe that the reading of the behavior changes. The quantity is local in both cases: it is defined for a region of the input space in the first study, and for a single input in the second.
 
-This thesis studies local interpretability in attention-based models through three interconnected studies, evaluated under explicit criteria: (i) training dynamics, with published evidence of induced late generalization (grokking-like phenomena) under distribution shifts; (ii) the limits of behavioral control via neuro-symbolic steering methods at decoding time, reported as a documented negative-evidence track; and (iii) robustness diagnostics, investigating under pre-registered tests when internal sparse-feature signatures isolate adversarial or perturbation-specific structure beyond input magnitude.
+The first study concerns training. \emph{Grokking}, or late generalization, is the improvement of the test performance long after the training performance has converged \cite{Grokking}. The literature attributes it mostly to data sparsity, large initialization and regularization \cite{liu2022Grokking}. We construct two synthetic datasets in which the distances between subclasses are chosen by design, sub-sample part of the subclasses to create a controlled shift between the training and the test distributions, and hold the optimization fixed. The composition of the training set then determines how much generalization arrives late: none when a region of the input space has no training samples and no nearer neighbors in its own class, a large amount when it has a few samples, and little in a balanced sample that is not small.
 
-The core hypothesis is that high-level behaviors emerge from partially identifiable internal structures (features/circuits) that can be tracked across training and inference, and that the boundaries of identifiability under rigorous evaluation are themselves informative. Building on this, we examine (a) where logic-inspired constraints could target and modulate such structures --- and the methodological reasons why the engineering examined here does not yield publishable signal; and (b) under what pre-registered criteria internal sparse-feature signatures function as diagnostic indicators for perturbations, with both positive (steganographic overlays) and falsified (FGSM/PGD) cases.
+The second study concerns inference. A detector of adversarial examples that reads the activations of a Vision Transformer, directly or through a sparse autoencoder (SAE), is often read as evidence that the model represents the attack \cite{metzen2017detecting_adversarial,wang2026saegis}. The usual control compares the attack with benign perturbations of the same input norm. We show that this control is not matched in what the detector reads: at equal input norm, the attack moves the activations several times more than a benign perturbation does. When the benign perturbations are matched to the attack in this activation displacement, the detection advantage of the attack disappears, and detection does not depend on whether the attack changes the label.
 
-Concretely, the thesis will:
-(1) present empirical evidence of late-generalization transitions under distribution shifts via controlled algorithmic tasks at the behavioral level \cite{carvalho2025inducing_grokking_distribution_shifts}, with mechanistic extensions reported within the scope of currently available evidence;
-(2) report the engineering and limits of a constraint-based steering pipeline, providing negative evidence and methodological reasoning for not pursuing this track as a positive contribution; and
-(3) characterize SAE-based diagnostic signals under pre-registered hypotheses of magnitude-invariance (H1) and adversarial-specificity (H2), reporting that both gates are falsified for FGSM/PGD detection under matched-L2 controls \cite{carvalho2026activation_space_detection_displacement}.
-The expected outcome is a methodologically rigorous account, supported by an accepted A3+ publication and pre-registered evidence, of where local interpretability via sparse features functions in current attention-based models and where it does not.
+\section{Thesis statement and research questions}
+\label{sec:thesis-statement}
 
-% What we do
-How do internal mechanisms underlying late generalization arise, how can we inspect them faithfully under pre-registration, and what are the limits of steering and diagnostic approaches built on sparse-feature interpretability?
+The thesis defended here is the following. \emph{In the two phenomena studied, late generalization and activation-space adversarial detection, a control built on the geometric quantity that the phenomenon depends on changes the reading of the phenomenon: what a categorical explanation attributes to a property of the optimization or of the input is accounted for by a quantity that can be measured and controlled.}
 
-Core claims (to argue \& test):
+The statement is deliberately modest in two respects. It does not say that the earlier explanations are wrong: in the first study, the optimization setting remains associated with \emph{when} the model generalizes, and the composition of the training set with \emph{how much} generalization is deferred; in the second, adversarial optimization remains a cause of the large displacement that the detector reads. And the geometric quantity is not the same object in the two studies. In the first it is a property of the data, the distance between a sparsely sampled region and the retained training data, in input space. In the second it is a property of the pair formed by an input and a model, the displacement of an activation at one layer. What the two studies share is the method, a control matched on the quantity that matters, and its consequence.
+
+Two research questions organize the work.
 
 \begin{itemize}
-    % \item Reasoning behaviors emerge via identifiable phases/circuits that can be tracked and probed (e.g., grokking-like dynamics).
-    % \item Neuro-symbolic steering can target those circuits and change behavior with controllable locality and few regressions.
-    % \item CoT-style ``reasoning'' in LLMs has measurable faithfulness and causal structure that can be inspected and stress-tested.
-    % \item Similar interpretability/steerability principles hold for non-verbal models (PDE/physics), if we adopt domain-appropriate probes and invariance/residual tests.
-    % \item Current visual models can not only extract concepts from its inputs but also how those concepts were provided to them and one can use this activation pattern as a method to detect attacks.
-    \item \textbf{C1 (Emergence):} controlled distribution shifts can induce late-generalization transitions that are measurable behaviorally; mechanistic extensions (sparse-feature signatures around such transitions) are reported within the scope of available evidence.
-    \item \textbf{C2 (Steering limits):} logic-guided steering of attention-based generation via beam-search-time constraints does not yield publishable signal under the implementation regime examined here; this is reported as documented negative evidence with methodological reasoning, contributing a null result that informs future steering approaches.
-    \item \textbf{C3 (Diagnostics, scope and limits):} SAE-based diagnostic signals isolate structurally specific perturbations under pre-registered hypotheses --- confirmed for steganographic overlays (0.90 ROC-AUC) and falsified for FGSM/PGD under matched-L2 benign controls. The pre-registration protocol and matched-L2 control design are offered as methodological contributions.
+    \item \textbf{RQ1 (training).} With the optimization held fixed, how does the composition of the training set, and in particular a controlled shift between the training and the test distributions, determine whether and how much generalization arrives after the training performance has converged? Chapter~\ref{chpt:learning_phenomena} answers this question.
+    \item \textbf{RQ2 (inference).} What does a linear detector of adversarial examples that reads the activations of a Vision Transformer measure: a property specific to adversarial inputs, or the displacement that any perturbation of sufficient size produces? Chapter~\ref{chpt:interp_adv} answers this question.
 \end{itemize}
 
-\section{Research questions and hypotheses}
-To make the proposal directly testable, we organize the core claims into three research questions and paired hypotheses:
-\begin{itemize}
-    \item \textbf{RQ1 (Emergence):} Can distribution shifts induce measurable late-generalization transitions with reproducible behavioral signatures, and to what extent can these transitions be tracked mechanistically?
-    \item \textbf{H1:} In controlled settings, distribution shifts induce late-generalization transitions whose behavioral profile is reproducible across seeds \cite{carvalho2025inducing_grokking_distribution_shifts}; mechanistic extensions (sparse-feature signatures) are reported within the scope of available evidence.
+\section{Contributions}
+\label{sec:contributions}
 
-    \item \textbf{RQ2 (Steering limits):} What does it take for logic-guided steering at beam-search time to yield publishable signal against current decoding baselines, and where does the pipeline implemented here fail to meet that bar?
-    \item \textbf{H2 (negative-evidence track):} The neuro-symbolic steering pipeline implemented in this thesis --- soft logical constraints over beam-search reranking inspired by Logic Tensor Networks \cite{Garcez2009,serafini2016ltn} --- does not meet a publishable bar against contemporary decoding baselines under the experimental regime evaluated; the documented null result, together with its methodological reasoning, is reported as a contribution informing future steering approaches.
+The contributions of the thesis are:
+\begin{enumerate}
+    \item \textbf{Two synthetic benchmarks for late generalization}, with a generator in which the distance between any two subclasses is set by construction, and a sub-sampling protocol that produces a distribution shift of chosen severity (Chapter~\ref{chpt:learning_phenomena}, Appendix~\ref{app:dataset-creation}).
+    \item \textbf{Evidence on the role of the training-set composition in late generalization}, over ten seeds and with two controls (no shift, and shuffled subclass structure): sub-sampling a subclass produces late generalization at training set sizes at which balanced sampling does not; removing the subclass prevents it; and the size of the late gain follows the number of samples that remain (Chapter~\ref{chpt:learning_phenomena}).
+    \item \textbf{Evidence of transfer between neighboring subclasses}: when the retained subclasses of a class are the nearest neighbors of a removed subclass, the model generalizes to it without any sample of it (Chapter~\ref{chpt:learning_phenomena}).
+    \item \textbf{The displacement-matched control for activation-space detectors}: benign perturbations matched to the attack in the displacement of the activation at the probed layer, under which the detection advantage of the attack disappears (Chapter~\ref{chpt:interp_adv}).
+    \item \textbf{Evidence on what the detector reads}: detection does not depend on the success of the attack; what remains at equal displacement is a direction; an attack with a small displacement is still detected, and an attacker who knows the probe evades it without reducing the displacement (Chapter~\ref{chpt:interp_adv}).
+    \item \textbf{A rule for evaluation}: before reading a property of the input into an activation-space detector, measure the per-example displacement that the detector reads, and match the controls on it; a match in input norm is not sufficient (Chapter~\ref{chpt:interp_adv}).
+\end{enumerate}
+Two corrections are also part of the work. Chapter~\ref{chpt:learning_phenomena} withdraws two claims of the article on which it is based, after experiments with seeds and controls that the article did not have. Chapter~\ref{chpt:interp_adv} reports a negative result with respect to the hypothesis that motivated it, and documents two measurement errors that produced plausible and wrong results before they were found.
 
-    \item \textbf{RQ3 (Diagnostics):} Under pre-registered tests of magnitude-invariance and adversarial-specificity, when do SAE-derived sparse-feature signatures isolate structurally specific perturbation, and when do they collapse into change detection?
-    \item \textbf{H3 (pre-registered):} Under matched-L2 benign controls, SAE-derived sparse-feature signatures do not meet pre-registered gates of magnitude-invariance and adversarial-specificity for FGSM/PGD adversarial detection (gates falsified) \cite{carvalho2026activation_space_detection_displacement}. This negative result characterizes the operational envelope of SAE-based diagnostics under realistic confound controls.
-\end{itemize}
+\section{Scope and title}
+\label{sec:scope}
 
-\section{Proposal positioning}
-\label{sec:proposal-positioning}
-\textbf{Thesis statement.} This thesis argues that local interpretability for attention-based models, anchored on sparse feature representations and evaluated under pre-registered criteria, has a delineable operational envelope: it functions in specific regimes (e.g., steganographic perturbation detection) and fails under others (e.g., FGSM/PGD adversarial detection when controlled by matched-L2 benign baselines). Mapping this envelope rigorously is a methodological contribution distinct from chasing maximal performance on any single benchmark.
+The title of the thesis, \emph{Towards a Local Interpretation of Attention-Based Neural Models}, names the program in which the two studies were carried out, and the subtitle names what the thesis delivers. Three qualifications are due.
 
-\textbf{Novelty beyond prior publications.} The accepted grokking work \cite{carvalho2025inducing_grokking_distribution_shifts} establishes feasibility in one track. The thesis contributions beyond this publication are: (i) a diagnostics track, reported in an article under review \cite{carvalho2026activation_space_detection_displacement}, with pre-registered hypotheses on magnitude-invariance and adversarial-specificity under matched-L2 controls, reporting a documented falsification of the original H1/H2 gates as informative negative evidence; (ii) examining and documenting the limits of logic-guided steering under contemporary attention-based decoding as a negative-evidence track; and (iii) integrating the resulting positive, negative, and methodological findings into a coherent account of where local interpretability via sparse features currently works and where it does not.
+First, the thesis does not interpret an attention mechanism. The model of the second study is a Vision Transformer, and the instrument reads the output of its MLP blocks, averaged over tokens. The model of the first study is a multi-layer perceptron; the Transformer used in the published version of that study did not exercise self-attention, and we report this (Section~\ref{sec:results}). The word \emph{towards} is meant literally: the results are conditions that an interpretation of such models has to satisfy, not an interpretation of their mechanisms.
 
-\textbf{Evidence status.} \emph{Completed and published:} controlled late-generalization evidence (Carvalho et al., ICTAI 2025, Qualis A3+). \emph{Under review:} the activation-space adversarial-detection study \cite{carvalho2026activation_space_detection_displacement}. \emph{Completed under pre-registration:} H1 and H2 gates for FGSM/PGD adversarial detection (both falsified), with discovery and documentation of a methodological bug in attack-space normalization as a corresponding case study. \emph{Documented as negative evidence:} logic-guided steering pipeline (implementation completed; decision against pursuing as positive contribution recorded with methodological reasoning). \emph{Pending:} final thesis reconciliation.
+Second, \emph{local} has a precise meaning in each study. In Chapter~\ref{chpt:learning_phenomena} the quantity of interest is defined for a region of the input space, a subclass, and for its distance to the training data. In Chapter~\ref{chpt:interp_adv} it is defined for each input, as the displacement of its activation with respect to the clean version of the same input.
 
+Third, the evidence in both studies is about what can be measured from outside a mechanism: training and test curves in the first, and a linear probe in the second. Neither study identifies a circuit, and the thesis makes no claim of mechanistic explanation.
 
-% This thesis encapsulates several attempts to better understand state-of-the-art neural models. At the time of writing, the best performing models in a wide range of multi-modal tasks are attention-based neural networks\cite{}.
+The proposal of this thesis included a third line of work, on steering the generation of language models with soft logical constraints in the style of Logic Tensor Networks \cite{serafini2016ltn}. That line was explored and discontinued before it produced results of the standard of the other two. It is not part of the contributions of this thesis, and it is not evaluated here; Chapter~\ref{chpt:closing} mentions it among the directions for future work.
 
-% We start with an overview of what is the current state of attention-based neural networks models and the most successful interpretability methods currently used with an emphasis on (large) language models, LLMs.
-% %
-% Then we present the main contribution of this thesis:
-% our analysis of different learning phenomena such as grokking (late generalization),
-% and also exercises on model steering \cite{}. 
-% Those exercises led us to demonstrate how LLMs rationalize their answers when they contradict their chain of thoughts.
-This thesis consolidates a set of empirical and methodological studies aimed at characterizing the operational envelope of local interpretability for attention-based models. We review the current landscape of interpretability for large-scale attention architectures, then introduce the main thesis contributions: an analysis of learning phenomena with emphasis on late generalization/grokking; documented negative evidence on logic-guided steering; and pre-registered evidence on the scope and limits of SAE-based perturbation diagnostics.
+\section{Publications}
+\label{sec:publications}
 
-Throughout the thesis, we connect behavioral evidence (task performance, detector performance under confound controls) with mechanistic evidence (sparse-feature sparsity, reconstruction fidelity, magnitude-invariance under epsilon sweeps), aiming to provide explanations that are both locally actionable and empirically testable.
+Chapter~\ref{chpt:learning_phenomena} is based on \citeonline{carvalho2025inducing_grokking_distribution_shifts}, published in the proceedings of the 2025 IEEE International Conference on Tools with Artificial Intelligence, and extends it with a seeded grid of experiments run after the publication. Chapter~\ref{chpt:interp_adv} is based on an article under review at the journal \emph{Artificial Intelligence} \cite{carvalho2026activation_space_detection_displacement}; the code and the per-run metrics of that study are public \cite{carvalho2026code}. Each chapter states, in its opening, what it takes from the corresponding article and what is reported only in the thesis.
 
-Ultimately, this work aims to support more rigorous evaluation of interpretability-based diagnostics for attention-based models by providing tools and protocols that distinguish genuine structural signal from confounds, including matched-L2 benign controls and pre-registered hypotheses.
+\section{Organization}
+\label{sec:organization}
 
-% Why we do
+Chapter~\ref{chpt:background} gives the background that the two studies use: the models, generalization and distribution shift, grokking, probes and sparse autoencoders, and adversarial perturbations and their detection. Chapter~\ref{chpt:learning_phenomena} presents the study of late generalization under distribution shift. Chapter~\ref{chpt:interp_adv} presents the study of activation-space adversarial detection. Chapter~\ref{chpt:closing} states what the two studies show together, their limitations, and the work that follows. Appendix~\ref{app:dataset-creation} documents the construction of the synthetic datasets.
 
-%How we do
-
-\section{Intrinsic limitation of interpretability methods}
-Most interpretability methods face a tension between plausibility and faithfulness: explanations that are intuitive (e.g., natural-language rationales) may not be causally grounded, while mechanistic methods (e.g., probing, attribution, feature discovery) may be difficult to summarize \cite{jacovi2020faithfulness}.
-%Additionally, many methods are sensitive to model scale, prompt distribution, and representation drift across layers.
-In addition, modern models are highly distributed: internal variables are often polysemantic, drift across layers, and change across training regimes and prompts.
-These limitations motivate local, \emph{testable criteria and evaluation protocols that link internal measurements to externally verifiable behavioral effects, and that admit pre-registered falsification of their own claims}.
-
-\section{Analogy to biology}
-Neural networks resemble biological systems in the sense that complex organization emerges from simple learning rules, and the resulting structure is not explicitly designed.
-Like biological systems, neural models exhibit emergent organization that is not explicitly programmed by designers.
-This analogy is useful as a methodological stance: progress comes from proposing falsifiable hypotheses about internal organization (e.g., stable features or circuits) and testing them through interventions and controlled evaluations, rather than relying solely on post-hoc narratives.
-
-\section{Alignment}
-Alignment is ultimately constrained by our ability to understand and predict model behavior under distribution shift and intervention. Local interpretability and rigorous diagnostic evaluation contribute to this by providing tools, protocols, and documented operational envelopes --- including documented negative cases --- that support safer evaluation of attention-based models. This thesis offers methods and evaluation designs that delineate where these tools function and where they do not, in a single coherent empirical and methodological framework.
-
-This work is made in the hope of being useful to the community to better understand the AI we currently achieved and ease its integration into human social, political, and daily lives.
 \end{document}
-
-
-
-

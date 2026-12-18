@@ -1,17 +1,45 @@
 \documentclass[../ppgc-tese.tex]{subfiles}
 \begin{document}
 
+% Rewritten on 2026-12-18 for the thesis (the previous text was the closing of
+% the thesis proposal).
 
+This thesis studied two phenomena of neural models, one of training and one of inference, and in both it replaced a comparison that left a geometric quantity uncontrolled by a comparison that controls it. This chapter states what each study showed, what the two show together, what limits the conclusions, and what follows.
 
-\section*{Final considerations}
-This proposal defines a thesis centered on local interpretability for attention-based models, connecting three fronts in a single empirical program: emergence during training, controllable steering, and diagnostics under shift and perturbation. The core strategy combines sparse feature representations, cross-layer alignment, and logic-based validators so that mechanistic measurements and behavioral outcomes can be analyzed jointly.
+\section{What the two studies showed}
 
-Current results already establish feasibility in two directions: controlled delayed-generalization studies under distribution shift, and sparse-feature diagnostics that separate clean from perturbed regimes in vision settings. The remaining work focuses on consolidating the full methodology, executing ablations and baselines across all goals, and reporting reproducible evidence about what is measurable, controllable, and transferable across settings.
+\noindent\textbf{Late generalization (RQ1).}
+With the optimization held fixed, the composition of the training set determines how much generalization arrives after the training accuracy has converged. In the dataset in which every subclass is equidistant from every other, sub-sampling half of the subclasses of each class produced late generalization at training set sizes at which a balanced sample did not, in eight of ten seeds with $500$ and with $1{,}000$ samples at $f = 0.1$, against none of ten without the shift. Removing those subclasses left the test accuracy on them at chance. Between the two, with one to twelve samples per rare subclass, the test accuracy rose late and by a large amount, without closing the gap to the training accuracy. In the dataset in which the subclasses of a class are neighbors, the model generalized to removed subclasses without any sample of them. The time of the transition was nearly the same in every condition, with and without shift; what the composition of the training set changed was the amount of generalization deferred to it. The chapter withdrew two claims of the article on which it is based: that the shift matters more than sparsity and regularization, which the experiments do not test, and that the phenomenon is independent of the architecture, which the Transformer of the article could not test.
 
+\noindent\textbf{Activation-space adversarial detection (RQ2).}
+A linear probe on the mean-pooled activations of a Vision Transformer classifier detects an attack better than benign perturbations of the same input norm ($\dauc = 0.199$ on the latents of a sparse autoencoder). This comparison is not matched in what the probe reads: at equal input norm, the attack moves the activation at the probed layer $3$ to $10$ times more than a benign perturbation does. With the benign perturbations matched to the attack in this displacement, each benign family is at least as detectable as the attack, in five seeds. Detection does not depend on whether the attack changes the label, and the sparse autoencoder is not needed for it. The size of the displacement does not determine detection either: an attack built to minimize the displacement reaches the benign scale and is still detected, and an attacker who knows the probe evades it at an unchanged displacement. The probe reads the displacement along a direction that it learns, not a property specific to adversarial inputs.
 
-\section*{Future work}
+\section{What the two studies show together}
 
+In both studies, a categorical explanation was available and a geometric quantity had been left uncontrolled. In the first, the quantity is the coverage of a region of the input space by the training set: how many samples the region has, and how far it is from the retained data. In the second, it is the displacement of the activation that the detector reads. Once a control was built on that quantity, the reading changed: the shift was found to set the size of the late gain and not its time, and the detection advantage of the attack was found to be an effect of displacement.
 
-The expected outcome is not full global interpretability, but a practical and testable framework for local analysis and intervention, with explicit trade-offs and quantified uncertainty. This scope is aligned with the proposal timeline and with the immediate needs of safer model development and evaluation.
+The two quantities are not the same object, and the thesis does not claim a single geometric theory. The first is a property of the data in input space; the second is a property of an input and a model, measured in activation space, and Chapter~\ref{chpt:interp_adv} shows that the two spaces cannot be conflated, since perturbations of equal input norm produce very different displacements. What transfers from one study to the other is a method and a caution. The method is to identify what the phenomenon or the instrument responds to, to measure it for each region or each example, and to match the comparison on it. The caution is that a control matched on a neighboring quantity, the size of the training set in the first study and the input norm in the second, can show an effect that belongs to the uncontrolled one.
+
+In both studies the earlier explanation was refined, not refuted. Regularization and initialization remain the candidates for what sets the time of late generalization. Adversarial optimization remains a cause of the large displacement. What the thesis adds is the part of each phenomenon that those explanations left unaccounted for, stated in a quantity that can be chosen in an experiment.
+
+\section{Limitations}
+
+Each chapter states its limitations in detail (Sections~\ref{sec:grok-discussion} and~\ref{sec:adv-closing}); four of them bound the thesis as a whole.
+
+\noindent\textbf{Scale and scope of the systems.} The first study uses synthetic data and a small multi-layer perceptron, with one setting of the optimizer. The second uses one Vision Transformer classifier, one dataset, and one sparse autoencoder. The numbers are specific to these systems. What we expect to hold beyond them is the method and, in the second study, the form of what a linear probe can read.
+
+\noindent\textbf{Behavioral evidence.} Neither study opens the mechanism. The first rests on training and test curves, and the second on a linear probe on pooled activations. The thesis therefore does not explain how the model comes to generalize late, nor what a non-linear or token-level detector would read.
+
+\noindent\textbf{Status of the tests.} In the second study, the decisive control is exploratory: its expected outcome was written before the run and it replicates over five seeds, but it was not pre-specified, and its pre-specified replication with a stronger attack is at the ceiling of the metric. In the first study, the counts depend on a detection rule that is conservative for late and partial transitions.
+
+\noindent\textbf{Open questions inside the studies.} The cause of the detection of the minimal-displacement attack is not established, and a probe trained to separate attacks from benign perturbations at equal displacement was not run. In the first study, the weight decay and the initialization scale were not varied, and the difference between the two datasets does not separate the proximity of the retained subclasses from their diversity.
+
+\section{Future work}
+
+The most direct extensions close the open questions above. For late generalization: a sweep of the initialization scale and of the weight decay, with and without shift, to test whether the optimization sets the time of the transition while the data set its size; an equivariant dataset with two subclasses per class, to separate proximity from diversity; a detection rule that measures late and partial gains instead of counting them; and experiments with a Transformer whose attention is exercised by the task. For adversarial detection: a benign control matched to the minimal-displacement attack in input $L_\infty$; a probe trained on attacks against benign perturbations at equal displacement; the measurement of the rate at which the matched benign families change the label; and a pre-specified replication below the ceiling of the metric.
+
+Two further directions follow from the thesis as a whole. The first is mechanistic: both studies stop at behavior, and the datasets of Chapter~\ref{chpt:learning_phenomena}, in which the generating bits of every sample are known, are a setting in which the internal reorganization during the transition can be compared with a known structure. The second is the use of the method on detectors and diagnostics of language models, where sparse autoencoders are applied most widely and where the same question arises: whether an internal signal reads the property that it is named after, or a quantity that accompanies it.
+
+The proposal of this thesis also included the steering of language generation with soft logical constraints. That line was discontinued before it produced results, and it remains a direction for future work, to be taken up with the evaluation practice of this thesis: a stated hypothesis, a decision rule fixed before the run, and a control matched on the quantity that the method acts on.
 
 \end{document}
