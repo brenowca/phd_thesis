@@ -1,226 +1,174 @@
 \documentclass[../ppgc-tese.tex]{subfiles}
 \begin{document}
-\section{Notation and model setup}
-This chapter establishes the minimum notation and model setup used throughout the thesis to discuss sparse auto-encoders (SAEs), cross-layer transcoders, and logic-guided steering. We avoid a tutorial treatment of Transformers and focus instead on the representational objects we measure and manipulate.
 
-We denote a tokenized input sequence by $x_{1:T}$ and the model dimension by $d$. A Transformer with $L$ layers produces a residual stream $h_\ell \in R^{T\times d}$ after each layer $\ell\in\{1,\dots,L\}$. Each layer applies attention and an MLP that write updates into the residual stream; we do not require head-level detail beyond noting that attention heads operate position-wise and share the residual pathway.
+% Rewritten on 2026-12-18 for the thesis (the previous text was the background
+% of the thesis proposal: transcoders, logic validators and LLM variants, none
+% of which the thesis uses). Decision D9: extensive, but restricted to what the
+% two studies use. Definitions are here; the positioning of each study against
+% its literature stays in the chapter of the study (Section sec:adv-background
+% for Chapter 4).
+% Notation canon: x = input; a_ell = activation read by a probe; z, \hat{a},
+% r = SAE latents, reconstruction, residual; N examples; K folds.
 
-Unless otherwise stated, we collect activations as follows: $h_\ell$ denotes the residual stream immediately after layer $\ell$; optional probes may target head outputs or the MLP pre-/post-nonlinearity, but all core analyses use $h_\ell$. SAEs operate on $h_\ell$ to produce a sparse code $s_\ell = E_\ell(h_\ell)$ and a reconstruction $\hat h_\ell = D_\ell(s_\ell)$. We evaluate reconstruction error, sparsity of $s_\ell$, and stability across seeds/epochs.
-
-To compare or transfer representations across depth, we define a cross-layer transcoder $T_{\ell\to k}: s_\ell \mapsto \hat s_k$, which aims to align layer-$\ell$ features with the feature basis learned at layer $k$. Logic validators provide soft scores for predicates/rules evaluated on $s_\ell$ or $\hat s_k$. Steering refers to using these scores to influence generation via logit adjustment, constrained decoding, or reranking.
-
-\textbf{Implications for this thesis:} The symbols $h_\ell$, $s_\ell$, and $T_{\ell\to k}$ are the canonical objects for measurement and control. All metrics (reconstruction, sparsity, stability, alignment, constraint satisfaction) are reported with respect to these objects. The steering surfaces considered later act on logits using signals derived from validators applied to $s_\ell$ or $\hat s_k$.
-
-\section{Core deep learning concepts used in this thesis}
-\label{sec:core-dl-concepts}
-This section summarizes only the deep learning concepts directly required by the proposal claims on emergence, steering locality, and diagnostics. We avoid broad historical coverage and focus on concepts that define measurable quantities used later in the methodology and ablation design.
-
-    \subsection{Representation learning and distributed features}
-    In high-capacity neural models, useful concepts are usually encoded in distributed form rather than in one-neuron-one-concept form. A single latent concept can span multiple directions, and one coordinate can carry multiple overlapping factors. For interpretability, this means we should model feature geometry explicitly and evaluate whether discovered features are stable and reusable across runs and layers, instead of assuming semantic atomicity from raw coordinates.
-
-    Superposition and polysemanticity are therefore expected behaviors at scale, not pathologies that disappear by default \cite{anthropic2022superposition,anthropic2023monosemanticity}. In this proposal, sparse dictionaries are used as an operational tool to reparameterize activations into a more analysis-friendly basis, not as a claim that the model is ``truly sparse'' in an ontological sense.
+This chapter gives the background that the two studies of the thesis use. It is written for a reader who knows machine learning in general and not necessarily the two areas involved. Sections~\ref{sec:bg-learning} and~\ref{sec:bg-shift} cover supervised learning, optimization, generalization and distribution shift, which Chapter~\ref{chpt:learning_phenomena} uses. Section~\ref{sec:bg-grokking} reviews late generalization. Section~\ref{sec:bg-transformer} describes the Transformer and the Vision Transformer, the model of Chapter~\ref{chpt:interp_adv}. Section~\ref{sec:bg-interp} covers interpretability, probes and sparse autoencoders, and Section~\ref{sec:bg-adversarial} covers adversarial perturbations and their detection. Section~\ref{sec:bg-evaluation} states the principles of evaluation that the two studies share. Each chapter positions its own study against the closest prior work; this chapter gives the definitions.
 
-    A thesis-native example is the case where two checkpoints show similar task behavior but yield different raw activation bases; if a sparse dictionary and matching protocol recover corresponding features, we treat this as evidence of underlying representational continuity rather than mere coordinate coincidence. \textit{Takeaway for this thesis:} evidence supporting C1/C2/C3 from this concept is based on reconstruction fidelity, sparsity level, and cross-seed/epoch feature correspondence.
+\section{Supervised learning, optimization and generalization}
+\label{sec:bg-learning}
 
-    \subsection{Generalization, overfitting, implicit regularization}
-    We model training as minimization of empirical risk under regularization:
-    \[
-    \min_{\theta}\; \frac{1}{N}\sum_{i=1}^{N}\mathcal{L}(f_{\theta}(x_i), y_i) + \lambda\Omega(\theta).
-    \]
-    In modern overparameterized settings, good generalization can emerge despite near-zero training error due to optimization bias, data structure, and architecture priors. This is central for interpreting delayed generalization phenomena and for avoiding output-only explanations of behavior shifts \cite{kaplan2020scalinglaws,hoffmann2022chinchilla}.
+\subsection{The learning problem}
+In supervised classification, a model $f_\theta$ with parameters $\theta$ maps an input $x \in \mathbb{R}^d$ to a vector of scores, one for each of $n$ classes, called \emph{logits}. The predicted class is the one with the largest logit. Given a training set $\{(x_i, y_i)\}_{i=1}^{N}$ of inputs and labels, the parameters are chosen to minimize the empirical risk, usually with a regularization term:
+\begin{equation}
+    \min_{\theta}\; \frac{1}{N}\sum_{i=1}^{N}\mathcal{L}\big(f_{\theta}(x_i), y_i\big) + \lambda\,\Omega(\theta),
+    \label{eq:bg-erm}
+\end{equation}
+where $\mathcal{L}$ is a loss function, in this thesis the cross-entropy between the labels and the softmax of the logits, and $\Omega$ is a penalty on the parameters with weight $\lambda$. The \emph{training accuracy} is the fraction of training examples classified correctly, and the \emph{test accuracy} is the same fraction on examples that were not used for training. The quantity of interest is the performance on unseen data drawn from the distribution on which the model will be used, and the test set is a sample of it.
 
-    Operationally, we track train/test behavior jointly over time windows (pre-transition, transition, post-transition), rather than using a single endpoint score. A compact statistic used throughout this thesis is the time-indexed generalization gap:
-    \[
-    \mathrm{gap}(t)=\mathcal{L}_{\mathrm{test}}(t)-\mathcal{L}_{\mathrm{train}}(t).
-    \]
-    In grokking-like settings, delayed improvement corresponds to a late contraction of this gap after training performance has already saturated.
+\subsection{Models}
+The simplest model used in this thesis is the multi-layer perceptron (MLP): a composition of affine maps and element-wise non-linearities,
+\begin{equation}
+    f_\theta(x) = W_{L}\,\phi\big(W_{L-1}\cdots\phi(W_1 x + b_1)\cdots + b_{L-1}\big) + b_{L},
+    \label{eq:bg-mlp}
+\end{equation}
+with $\phi$ the rectified linear unit, $\phi(u) = \max(u, 0)$. Each intermediate vector is a \emph{hidden layer}, and its entries are \emph{activations}. An MLP with ReLU non-linearities computes a continuous piecewise-linear function of its input. Section~\ref{sec:bg-transformer} describes the second model, the Transformer, which contains MLPs as one of its two types of block.
 
-    A thesis-native example is a run where training loss is nearly flat while test accuracy improves later; this is interpreted as representational reorganization only if internal measurements (e.g., feature stability/alignment) change coherently in the same phase window. \textit{Takeaway for this thesis:} C1 claims require joint behavioral-mechanistic evidence, and C3 diagnostics must beat output-only heuristics that rely only on post-hoc performance signals.
+\subsection{Optimization}
+The minimization of Equation~\ref{eq:bg-erm} is done by stochastic gradient methods: at each \emph{optimization step}, the gradient of the loss on a small random subset of the training set (a \emph{mini-batch}) is computed by backpropagation, and the parameters are moved against it. Adam \cite{kingma2015adam} is the method used in this thesis; it rescales each coordinate of the update by running estimates of the first and second moments of the gradient. Three choices of the optimization matter for Chapter~\ref{chpt:learning_phenomena}.
 
-    \subsection{Optimization dynamics and phase transitions}
-Training can exhibit phase-like behavior: fast fitting of easy patterns, slower reorganization of internal representations, and delayed behavioral transitions. This perspective motivates phase-aware checkpoints and multi-metric reporting, especially in grokking-like settings where test behavior changes long after training metrics appear saturated.
-
-For mechanistic interpretation, the key risk is false positives from curve-only narratives: an apparent transition in accuracy may reflect evaluation noise, calibration effects, or metric saturation rather than a meaningful internal change. Therefore, phase boundaries are treated as analysis windows where both behavioral and representational diagnostics must be examined.
-
-A thesis-native example is reduction of feature drift around the same interval where delayed generalization emerges; this co-occurrence supports the hypothesis that internal organization is changing, while a transition without such internal evidence is treated as insufficient for a mechanistic claim. \textit{Takeaway for this thesis:} C1 acceptance requires behavioral shift and mechanistic shift to co-occur under the same experimental protocol.
-
-\textbf{Implications for this thesis:}
-C1 (\emph{Emergence}) is tested through phase-aware representation dynamics, combining delayed behavioral transitions with feature stability/alignment changes over matched training windows.
-
-C2 (\emph{Steering locality}) is tested through constrained interventions where behavioral gains must be accompanied by bounded collateral changes in internal and external metrics.
-
-C3 (\emph{Diagnostics}) is tested by internal-signal detectors that must outperform or match output-only baselines under calibration and transfer checks.
-
-\section{Attention-based model internals relevant to interpretation}
-    \label{sec:attention-internals}
-    \subsection{Self-attention as content-based routing}
-    Self-attention computes token-to-token mixing weights from query-key compatibility and applies them to values:
-    \[
-    \mathrm{Attn}(Q,K,V)=\mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V.
-    \]
-    For interpretation, attention is treated as a routing mechanism that redistributes information across positions; its relevance is not only in attribution maps but in how it modifies downstream residual activations where features are measured \cite{vaswani2017attention,olsson2022inductionheads}. \textit{Takeaway for this thesis:} attention is analyzed through its effect on $h_\ell$ and derived sparse features, not as a standalone explanation artifact.
+The \emph{learning rate} sets the size of each update. The \emph{weight decay} is the regularization of Equation~\ref{eq:bg-erm} with $\Omega(\theta) = \tfrac{1}{2}\lVert\theta\rVert_2^2$, which pulls the parameters towards zero. With Adam, the penalty can be added to the loss, so that it passes through the adaptive rescaling, or applied directly to the parameters, which is the decoupled form known as AdamW \cite{loshchilov2019adamw}; the two are not equivalent, and Chapter~\ref{chpt:learning_phenomena} uses the first. The \emph{initialization scale} is the size of the parameters before training. Standard initializations choose it so that the activations neither vanish nor explode with depth; multiplying a standard initialization by a constant larger than one starts the training far from the origin, in a regime in which the model can fit the training set while its parameters are still large, and in which the weight decay then acts for a long time. The literature on late generalization uses this manipulation, and so does Chapter~\ref{chpt:learning_phenomena}.
 
-    \subsection{Residual stream as computation substrate}
-    At layer $\ell$, we use a residual-style update view:
-    \[
-    h_{\ell+1} = h_{\ell} + \Delta^{\text{attn}}_{\ell}(h_{\ell}) + \Delta^{\text{mlp}}_{\ell}(h_{\ell}).
-    \]
-    This representation makes cross-layer analysis operational: SAEs are trained on $h_\ell$, and transcoders map between sparse bases inferred from these layerwise states.
-    \textit{Takeaway for this thesis:} the residual stream is the primary substrate linking mechanistic analysis and controllable intervention.
+\subsection{Generalization}
+A model \emph{overfits} when it fits the training set and performs poorly on unseen data, and the classical view associates overfitting with a capacity that is too large for the amount of data. Modern networks do not follow this view in a simple way. They have enough capacity to fit training sets with random labels \cite{zhang2017rethinking_generalization}, and yet, on real labels, they generalize well. The test error as a function of the capacity of the model, or of the training time, can decrease, increase and decrease again, a behavior known as \emph{double descent} \cite{belkin2019double_descent,nakkiran2020deep_double_descent}. The explanation that is usually given is an \emph{implicit regularization}: among the many parameter settings that fit the training set, the optimization method and the architecture favor some, and the favored ones tend to generalize.
 
-    \subsection{MLP blocks, feature superposition, and polysemanticity}
-    MLP blocks can be interpreted as content-dependent transformations over residual features; in practice they often exhibit superposition, where multiple latent factors share coordinates \cite{geva2021ffn,anthropic2022superposition}. This motivates sparse dictionary methods and explicit stability tests across seeds/epochs.
-    \textit{Takeaway for this thesis:} polysemanticity is treated as a measurable risk and SAE training/ablation is the primary mitigation mechanism.
+Two consequences matter here. First, a training accuracy of one says little about what the model has learned: it is compatible with a solution that memorizes the training examples and with a solution that captures the rule that generated them. Second, the solution can keep changing after the training accuracy has converged, because the loss and the regularization continue to act. The \emph{generalization gap}, the difference between the training and the test performance, is therefore a function of the training time, and it need not be monotone. Late generalization, the subject of Section~\ref{sec:bg-grokking}, is the case in which the gap stays open for a long time after the convergence of training and then closes.
 
-    \subsection{LayerNorm and training stability (why it matters for feature comparability)}
-Normalization layers affect activation scale and distribution, which can change apparent feature sparsity and cross-run comparability even when task behavior is similar. Therefore, normalization-aware reporting (e.g., consistent hook points and scale-sensitive diagnostics) is necessary when comparing features across checkpoints, layers, or architectures.
-\textit{Takeaway for this thesis:} feature-level conclusions are accepted only under controlled activation collection and comparable normalization conditions.
+\section{Distribution shift}
+\label{sec:bg-shift}
 
-\section{Decoder-only transformer variants and invariants}
-\label{sec:decoder-variants-invariants}
-\subsection{Baseline decoder-only stack (GPT-style)}
-Decoder-only models combine autoregressive prediction with stacked attention-MLP blocks and a residual stream, which is the baseline setting for this proposal's interpretability objects \cite{radford2018improving,radford2019language,brown2020gpt3}. What changes with scale is mainly capability and optimization behavior; what remains invariant is the layerwise representation interface used by $h_\ell$, $s_\ell$, and $T_{\ell\to k}$.
-\textit{Takeaway for this thesis:} GPT-style decoders define the reference analysis interface for all later variants.
+The guarantee that a low training error implies a low test error assumes that the training and the test data are drawn from the same distribution. A \emph{distribution shift}, or \emph{dataset shift}, is a difference between the two \cite{quinonero2022datashift}. Writing $p(x, y)$ for the joint distribution of inputs and labels, three types are usually distinguished. Under \emph{covariate shift}, the distribution of the inputs $p(x)$ changes and the relation $p(y \mid x)$ does not. Under \emph{label shift}, the class proportions $p(y)$ change. Under \emph{concept shift}, the relation $p(y \mid x)$ itself changes.
 
-\subsection{MoE routing variants}
-MoE models replace dense MLP computation with expert routing, increasing conditional computation efficiency \cite{fedus2022switch,jiang2024mixtral}. The main challenge is routing-induced feature instability; however, residual activations and layerwise sparse coding remain analyzable with stricter variance controls.
-\textit{Takeaway for this thesis:} MoE changes transfer difficulty, not the validity of representation-level measurement.
+The shift studied in Chapter~\ref{chpt:learning_phenomena} is a covariate shift of a particular kind, known as \emph{subpopulation shift}: the data are a mixture of groups, the proportions of the groups differ between training and test, and the relation between input and label is the same in every group \cite{koh2021wilds}. When a group is rare in the training set, a model can reach a low average training error while performing poorly on that group, and the average test error then depends on how frequent the group is at test time. Regularization interacts with this effect: an over-parameterized model can fit the few examples of a rare group without generalizing to the group, and strong regularization changes the result \cite{sagawa2020group_dro}. In the datasets of Chapter~\ref{chpt:learning_phenomena}, the groups are the subclasses of each class, the proportions of the classes are the same in training and test, and only the proportions of the subclasses within a class change.
 
-\subsection{Long-context adaptations}
-Long-context improvements modify efficiency and context handling, often without removing the same core residual-attention interface \cite{rae2022scaling,press2022alibi}. This can alter distribution of activation norms and long-range dependencies, which should be treated as a shift in analysis conditions rather than a new interpretability regime.
-\textit{Takeaway for this thesis:} long-context variants are handled as controlled setting shifts with unchanged core measurement objects.
+A shift can be detected by comparing a sample of the training distribution with a sample of the test distribution, with two-sample tests or with a classifier trained to tell them apart \cite{Rabanser2019detect_shift}. Section~\ref{sec:bg-adversarial} returns to the detection of inputs that differ from the training data, in the case in which the difference is a perturbation of a single input.
 
-\subsection{Instruction/alignment adaptations}
-Instruction tuning and preference optimization alter objective functions and behavior priors while keeping architecture mostly fixed \cite{ouyang2022instructgpt,bai2022constitutional,wei2022chainofthought,rafailov2023dpo}. This is directly relevant for steering claims because improved instruction behavior may mask or reshape internal mechanisms if not measured with mechanistic metrics.
-\textit{Takeaway for this thesis:} alignment-stage behavior changes must be evaluated jointly with internal feature and validator metrics.
+\section{Late generalization: grokking}
+\label{sec:bg-grokking}
 
-\begin{table}[ht]
-\centering
-\small
-\begin{tabular}{p{0.20\textwidth}p{0.24\textwidth}p{0.24\textwidth}p{0.24\textwidth}}
-\hline
-\textbf{Variant} & \textbf{Changed component} & \textbf{Invariant analysis object} & \textbf{Risk for transfer} \\
-\hline
-GPT-style dense decoder & Scale/data/training recipe & Residual activations $h_\ell$ and sparse codes $s_\ell$ & Scale-induced feature drift across checkpoints \\
-MoE decoder & Expert routing in feed-forward path & Layerwise residual interface and validator signals & Route-dependent instability and harder feature matching \\
-Long-context decoder & Context handling and efficiency mechanisms & Same layerwise readout protocol & Shifted activation statistics and long-range confounders \\
-Instruction/aligned decoder & Objective and preference optimization stage & Same architecture-level hooks and transcoder interface & Behavioral shifts without transparent internal causal attribution \\
-\hline
-\end{tabular}
-\caption{Decoder variant changes versus invariant measurement interfaces used in this thesis.}
-\label{tab:variant-invariant-map}
-\end{table}
+\emph{Grokking} is the name given by \citeonline{Grokking} to a sharp improvement of the test performance that occurs long after the training performance has converged. It was first reported for small Transformers trained on algorithmic tasks, such as modular arithmetic, in which the labels are generated by a known rule and only a fraction of all possible input pairs is used for training. The delay between the two events can be of several orders of magnitude in the number of optimization steps, and it is shorter when the training fraction is larger and when weight decay is used. Chapter~\ref{chpt:learning_phenomena} gives a formal definition (Definition~\ref{grokking-definition}).
 
-\section{Architectural lineage of mainstream LLMs: from ChatGPT 2 and why mechanistic interpretability still matters}
-\label{sec:arch-lineage-chatgpt}
-From a systems perspective, ChatGPT can be read as a product layer built on top of decoder-only Transformer language models, instruction tuning, and preference optimization procedures such as RLHF \cite{vaswani2017attention,ouyang2022instructgpt,christiano2017rlhf,openai2023gpt4}. In this sense, the practical jump from base next-token predictors to useful assistants reflects training and alignment choices over a stable architectural backbone rather than a complete departure from Transformer internals.
+The explanations that followed can be grouped by what they take as the cause.
 
-Tracing backwards, the core lineage is well defined: Transformer blocks \cite{vaswani2017attention}, GPT-style autoregressive pre-training \cite{radford2018improving,radford2019language}, large-scale in-context learning behavior \cite{brown2020gpt3}, and instruction-following alignment pipelines \cite{ouyang2022instructgpt}. This progression is the same history often emphasized in build-from-scratch perspectives for modern reasoning-capable models \cite{raschka2024buildllm}: capability gains accumulate through scale, data, and training objectives while preserving key computational primitives.
+\noindent\textbf{Representation learning.} \citeonline{liu2022Grokking} describe grokking as a delayed formation of structured representations: the model first fits the training set with representations that have no structure, and generalizes when the representations organize. They map the regimes of memorization, grokking and immediate generalization as a function of the hyperparameters, and show the phenomenon in an MLP trained on a reduced MNIST training set. Their study is about the hyperparameters; it does not ask which properties of the data distribution make grokking more or less likely, which is the question of Chapter~\ref{chpt:learning_phenomena}.
 
-Forward and parallel variants relevant to this thesis retain these primitives while changing operational details. Open-weight families (e.g., LLaMA-style models) keep decoder-only residual-stream computation \cite{touvron2023llama}; mixture-of-experts variants introduce sparse routing over MLP submodules while preserving layered attention-residual composition \cite{fedus2022switch,jiang2024mixtral}; and long-context model engineering largely modifies efficiency and context handling without removing layerwise residual features as analysis targets \cite{rae2022scaling}. Reasoning-oriented adaptations also predominantly alter training curricula, supervision formats, or inference-time search, again operating over the same internal representational objects.
+\noindent\textbf{Initialization scale and weight norm.} \citeonline{liu2023omnigrok} attribute the delay to the norm of the weights: with a large initialization, the model fits the training set at a large weight norm, where it does not generalize, and weight decay then slowly reduces the norm until the model reaches a region in which it does. On this account, grokking can be induced on image, language and molecule datasets by increasing the initialization scale, and removed by constraining the weight norm. The experiments of Chapter~\ref{chpt:learning_phenomena} use an initialization scale of this kind.
 
-For this thesis, the relevant invariants are explicit: residual streams, attention-mediated token interactions, MLP-channel transformations, and depth-wise composition. These invariants justify using common measurement objects across variants, namely $h_\ell$ (layer activations), sparse feature dictionaries $s_\ell$, and cross-layer mappings $T_{\ell\to k}$.
+\noindent\textbf{Competing solutions.} \citeonline{varma2023explaining} propose that a memorizing solution and a generalizing solution coexist; the first is learned faster, and the second is more efficient, in the sense that it produces the same logits with a smaller parameter norm, so weight decay favors it in the long run. The account predicts a critical training set size below which the generalizing solution is not the more efficient one. \citeonline{nanda2023GrokkingProgress} reverse-engineer the algorithm that a one-layer Transformer learns for modular addition and define \emph{progress measures} that change continuously during the plateau, which shows that the transition seen in the test accuracy is the visible end of a gradual internal process.
 
-\section{Mechanistic interpretability under architectural variation}
-\label{sec:mechinterp-variation}
-Architectural variation changes important details: tokenizer granularity, model scale, optimizer and data mixture, context length, and (in MoE settings) routing sparsity. These changes affect interpretability difficulty, especially feature stability and cross-run comparability, but they do not eliminate mechanistic observables. Layer activations remain available, sparse dictionaries can still be trained, and cross-layer correspondence can still be tested via explicit alignment criteria.
+\noindent\textbf{Training regimes.} \citeonline{kumar2024grokking} describe grokking as a transition from a lazy regime, in which the model behaves like a kernel method with fixed features, to a rich regime, in which it learns features, and show that it can occur without weight decay. \citeonline{levi2023grokkingLinear} show that the delayed drop of the test error occurs in linear models, where it can be computed analytically, which indicates that it does not require a complex architecture. \citeonline{vzunkovivc2022grokkingPhase} model grokking as a phase transition in the learning of a rule. \citeonline{davies2023unifying} relate grokking to double descent: in both, patterns that generalize are learned more slowly than patterns that do not.
 
-This motivates a transfer principle used throughout the proposal: interpretability claims should be attached to measurable objects that are architecture-robust. In our pipeline, these are $h_\ell$, $s_\ell$, $\hat s_k$, and $T_{\ell\to k}$, paired with reconstruction, sparsity, stability, alignment, and validator satisfaction metrics. The same principle supports cross-variant comparability: we do not assume feature identities are identical across models, only that comparable measurement protocols can detect when local structure is stable, transferable, or fragile.
+These accounts agree that late generalization depends on the optimization, through the initialization, the regularization and the training time, and on the amount of training data. They say less about the composition of the training data. The tasks on which grokking is usually studied are uniform in this respect: the training pairs of a modular arithmetic task are a uniform random sample of all pairs, so there is no region of the input space that is represented differently from the others. Chapter~\ref{chpt:learning_phenomena} studies the case in which there is one: a subpopulation with very few training samples, at a controlled distance from the rest of the data.
 
-The approach has boundaries. Transfer can degrade when routing is extremely sparse and highly input-conditional (making feature identity unstable), when multimodal fusion introduces non-homogeneous representational spaces, or when aggressive compression/distillation/quantization collapses fine-grained internal geometry. For this reason, negative transfer outcomes are treated as first-class results, and claims are restricted to settings where protocol-level validity is empirically demonstrated.
+A related caution applies to the reading of any abrupt change in a metric. A metric that is a discontinuous function of the outputs of the model, such as the accuracy, can change sharply while the underlying quantities change smoothly, and part of what is reported as emergence in large models can be an effect of the choice of metric \cite{NEURIPS2023_adc98a26}. For this reason Chapter~\ref{chpt:learning_phenomena} reports the test accuracy before and after the transition, in addition to counting transitions.
 
-\begin{table}[ht]
-\centering
-\small
-\begin{tabular}{p{0.21\textwidth}p{0.20\textwidth}p{0.19\textwidth}p{0.30\textwidth}}
-\hline
-\textbf{Concept} & \textbf{Observable} & \textbf{Metric} & \textbf{Failure mode} \\
-\hline
-Feature stability & Cross-seed/epoch feature correspondence & Match rate and drift statistics & Feature identities collapse under reruns or checkpoint shifts \\
-Cross-layer transfer & Consistency of $\hat s_k$ with $s_k$ & Alignment error and validator consistency & Numerically aligned mapping without semantic preservation \\
-Steering locality & Targeted vs collateral activation shifts & Constraint satisfaction vs quality/regression curves & Apparent control with uncontrolled collateral degradation \\
-Diagnostic reliability & Internal signature separation under perturbation & ROC-AUC/PR-AUC/calibration/lead-time & Output-only baselines match or outperform internal metrics \\
-\hline
-\end{tabular}
-\caption{Concept-to-observable map used to operationalize mechanistic claims across variants.}
-\label{tab:concept-observable-metric}
-\end{table}
+\section{The Transformer and the Vision Transformer}
+\label{sec:bg-transformer}
 
-\subsection*{Research gap and thesis positioning}
-\label{sec:research-gap-positioning}
-Most prior work either presents architecture history or evaluates a specific interpretability method in isolation. The missing piece is an integrated argument about why and when local mechanistic measurements should transfer across modern model variants. This thesis addresses that gap with a unified, measurable framework centered on sparse features, cross-layer alignment, and logic-based semantic validation. Success and failure are operationalized in the methodology chapter through explicit metrics, baselines, and falsification criteria (Chapter~\ref{chpt:circuitry}).
+\subsection{The Transformer}
+A Transformer \cite{vaswani2017attention} processes a sequence of $T$ vectors of dimension $d$, called \emph{tokens}. We write $h \in \mathbb{R}^{T \times d}$ for the sequence at some depth of the network. The model is a stack of blocks, and each block applies two operations.
 
-With this context in place, we now position the learning phenomena literature that motivates the first thesis track (emergence under distribution shift).
+The first is \emph{self-attention}, which lets each token receive information from the others. For queries $Q = hW_Q$, keys $K = hW_K$ and values $V = hW_V$,
+\begin{equation}
+    \mathrm{Attn}(h) = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V ,
+    \label{eq:bg-attention}
+\end{equation}
+where the softmax is taken over each row and $d_k$ is the dimension of the keys. Row $t$ of the softmax is a set of non-negative weights that sum to one, and the output for token $t$ is the corresponding weighted average of the values. In practice the operation is repeated in several \emph{heads}, with separate projections, whose outputs are concatenated. For a sequence of a single token the weights are identically one, and the operation reduces to a linear map; this case appears in Chapter~\ref{chpt:learning_phenomena}.
 
-\section{Learning phenomena}
-We briefly position the learning phenomena relevant to this work. Generalization denotes performance on unseen data; overfitting occurs when training performance improves while validation/test performance degrades; underfitting is failure to fit even the training data. In practice, we monitor paired training/validation curves and compare gaps over time to assess whether improvements reflect memorization or genuine structure acquisition.
+The second operation is an MLP applied to each token separately, with one hidden layer that is usually four times wider than $d$. Both operations are added to their input through \emph{residual connections} \cite{he2016resnet}, and their inputs are normalized by layer normalization (LN) \cite{ba2016layernorm}. In the arrangement used by the Vision Transformer, in which the normalization precedes each operation,
+\begin{equation}
+    h' = h + \mathrm{Attn}\big(\mathrm{LN}(h)\big), \qquad h'' = h' + \mathrm{MLP}\big(\mathrm{LN}(h')\big).
+    \label{eq:bg-block}
+\end{equation}
+Because every block adds its output to the sequence, the sequence can be seen as a shared channel, the \emph{residual stream}, to which each attention layer and each MLP writes and from which later layers read \cite{elhage2021circuits}. The \emph{MLP output} of a block, the term $\mathrm{MLP}(\mathrm{LN}(h'))$ of Equation~\ref{eq:bg-block}, is what that block's MLP writes to the stream. It is the activation that the instrument of Chapter~\ref{chpt:interp_adv} reads.
 
-Modern deep models often benefit from implicit regularization (e.g., optimization bias and architectural priors), which can reconcile high capacity with good generalization. Training dynamics can exhibit phases: rapid memorization, representation re-organization, and late convergence. Of particular interest is late generalization or ``grokking'': after the training loss saturates near zero, the test performance remains low for a long period and then sharply improves, stabilizing near training performance.
+\subsection{The Vision Transformer}
+The Vision Transformer (ViT) \cite{dosovitskiy2021vit} applies the same architecture to images. The image is cut into square patches, each patch is flattened and mapped linearly to a vector of dimension $d$, and a learned position vector is added to each. A learned \emph{class token} is prepended to the sequence. After the last block, a linear \emph{classification head} maps the class token to the logits. The model used in Chapter~\ref{chpt:interp_adv}, ViT-B/16, takes images of $224\times224$ pixels, cuts them into patches of $16\times16$ pixels, and therefore processes $196$ patch tokens and one class token; it has $12$ blocks, $d = 768$, and $12$ attention heads per block. It is pre-trained on ImageNet \cite{deng2009imagenet}, and its classification head is trained for the task at hand.
 
-For our purposes, we treat grokking as a measurable delay between the end of the memorization phase and the onset of generalization, observable on controlled synthetic tasks. We track this delay alongside mechanistic signals such as the stability of sparse features $s_\ell$ and their reconstruction quality. We distinguish grokking from double descent by its temporal pattern (delayed improvement at near-zero training loss) and its association with representation re-organization rather than model capacity sweeps.
+To obtain one vector per image from a layer, the activations of that layer are either taken at the class token or averaged over all tokens, which is called \emph{mean pooling}. Mean pooling reduces the $197$ token activations to one vector of dimension $d$. It discards where in the image a signal is, and a signal confined to a few tokens is diluted by the average; Chapter~\ref{chpt:interp_adv} measures this effect.
 
-We use these phenomena in two ways: as motivation to collect activations at multiple training phases and as a source of experimental conditions that stress representation alignment across layers.
+\section{Interpretability, probes and sparse autoencoders}
+\label{sec:bg-interp}
 
-\textbf{Implications for this thesis:} Chapter~\ref{chpt:learning_phenomena} details datasets and measurements for late generalization. Here we commit to (i) reporting stability/drift of $s_\ell$ across epochs/seeds; (ii) selecting training windows that include pre-/post-generalization phases; and (iii) using synthetic settings to elicit representation changes that test the robustness of SAEs and transcoders.
+\subsection{What an explanation claims}
+Interpretability methods differ in what they explain and in how strongly they claim it. An explanation is \emph{local} when it concerns the behavior of the model on one input or on a region of the input space, and \emph{global} when it concerns the model as a whole \cite{doshi2017rigorous}. It is \emph{mechanistic} when it describes the computation that the model performs, in terms of its internal components, and \emph{behavioral} when it describes only the relation between inputs and outputs.
 
-\section{Grokking: Background and Related Work}
-Grokking has been reported across multiple datasets and architectures, with early evidence coming from algorithmic tasks where labels are generated by a known rule (e.g., modular arithmetic) \cite{Grokking}. The defining signature is a long delay between training convergence and a later, sharp improvement in test performance. This delay suggests that late generalization is not just about reaching low training loss, but also about the emergence of useful internal structure after a period of apparent stagnation.
+The distinction that matters most for this thesis is between plausibility and faithfulness \cite{jacovi2020faithfulness}. An explanation is \emph{plausible} when it is convincing to a person, and \emph{faithful} when it describes what the model actually does. The two can diverge: saliency methods that produce convincing maps can be insensitive to the parameters of the model, so the maps do not depend on what the model learned \cite{adebayo2018sanity_checks_saliency}. A method of explanation therefore needs a test that it could fail. The same holds for an instrument that reads the internal state of a model, such as the detector of Chapter~\ref{chpt:interp_adv}: that the instrument separates two sets of inputs does not establish what it responds to.
 
-\citeonline{liu2022Grokking} present a detailed study of how hyperparameters influence grokking in an MLP trained on a reduced MNIST training set, but they do not analyze which properties of the data distribution make grokking more or less likely. In contrast, this thesis focuses on identifying data conditions that induce or prevent grokking and how those conditions interact with representation alignment across depth.
+\subsection{Features, superposition and polysemanticity}
+A common working hypothesis is that a network represents properties of its input, called \emph{features}, as directions in the space of activations, so that the presence of a property corresponds to a large component of the activation along a direction. Individual coordinates of the activation, the \emph{neurons}, do not in general correspond to single properties: a neuron often responds to several unrelated properties, which is called \emph{polysemanticity}. One explanation is \emph{superposition}: a network that needs to represent more features than it has dimensions can assign them directions that are not orthogonal, at the cost of interference between features that are rarely active together \cite{anthropic2022superposition}. On this view, the features are not aligned with the neurons, and a change of basis is needed to read them.
 
-Mechanistic analyses of grokking in specific architectures provide complementary insights. \citeonline{nanda2023GrokkingProgress} reverse-engineer one-layer transformers trained on modular arithmetic and track component-level progress using spectral tools; their work motivates the use of phase-specific measurements during training. \citeonline{vzunkovivc2022grokkingPhase} model grokking as a phase transition in rule learning and connect it to statistical properties of the teacher model. \citeonline{levi2023grokkingLinear} show that grokking can occur even in linear models, strengthening the case that data distribution, not model complexity alone, can drive delayed generalization. \citeonline{kumar2024grokking} propose that grokking corresponds to a transition from lazy to rich training, with evidence from kernel regression and controlled neural settings.
+\subsection{Linear probes}
+A \emph{linear probe} is a linear classifier trained on the activations of a frozen model to predict a property of the input \cite{alain2017linear_probes}. With activation $a \in \mathbb{R}^d$, the probe computes a score $s(a) = w^\top a + b$ and predicts the property when the score exceeds a threshold. A probe that reaches high accuracy shows that the property, or something correlated with it in the data, is linearly decodable from the activation. It does not show that the model uses the property, and it does not identify which of several correlated properties the probe has learned to read \cite{belinkov2022probing_classifiers}. The standard remedy is a control. A \emph{control task} keeps the inputs and replaces the labels by ones that are unrelated to the property, and measures how much of the accuracy of the probe comes from the capacity of the probe and not from the representation \cite{hewitt2019control_tasks}. Chapter~\ref{chpt:interp_adv} applies a related logic to a probe trained to separate clean from adversarial inputs: its controls are inputs that share with the adversarial ones the quantity that the probe reads and lack the property that it is supposed to detect.
 
-Several works frame grokking in terms of competing circuits or broader learning dynamics. \citeonline{varma2023explaining} propose a circuit efficiency hypothesis in which a fast memorizing circuit is eventually overtaken by a slower, more efficient generalizing circuit under regularization. \citeonline{davies2023unifying} argue that grokking and double descent reflect a common pattern: learning simple patterns quickly and complex patterns slowly, leading to delayed improvements in generalization.
+Because the probe is linear, the change of its score between two activations $a$ and $a'$ is $w^\top(a' - a)$: the probe reads the component of the difference along one direction. This elementary fact organizes Chapter~\ref{chpt:interp_adv} (Equation~\ref{eq:adv-probe}).
 
-\textbf{Distribution shift.} A distribution shift is a change in the statistical properties of data between training and evaluation \cite{quinonero2022datashift}. Such shifts can degrade performance, but they can also create conditions where learning dynamics reveal structure only after prolonged training. \citeonline{Rabanser2019detect_shift} show that two-sample testing methods and domain-discriminating approaches can detect and characterize shifts, which motivates adapting shift-detection tools to quantify the training/test gaps that may trigger grokking.
+\subsection{Sparse autoencoders}
+A \emph{sparse autoencoder} (SAE) is a method to find the change of basis mentioned above \cite{anthropic2023monosemanticity,cunningham2024sae}. It is trained on the activations of one layer of a frozen model to reconstruct each activation as a sparse combination of the vectors of a learned dictionary. For an activation $a \in \mathbb{R}^d$,
+\begin{equation}
+    z = \mathrm{ReLU}(W_{e}\,a + b_{e}), \qquad \hat{a} = W_{d}\,z + b_{d},
+    \label{eq:bg-sae}
+\end{equation}
+where $z \in \mathbb{R}^m$ are the \emph{latents}, with $m > d$, the columns of $W_d$ are the dictionary, and $\hat{a}$ is the \emph{reconstruction}. The training minimizes the reconstruction error with a penalty that makes most latents zero for any given input,
+\begin{equation}
+    \min\; \lVert a - \hat{a} \rVert_2^2 + \lambda\,\lVert z \rVert_1 .
+    \label{eq:bg-sae-loss}
+\end{equation}
+The \emph{residual} $r = a - \hat{a}$ is the part of the activation that the dictionary does not explain. The expectation behind the method is that the latents are more often monosemantic than the neurons, so that each latent can be given a meaning by inspecting the inputs that activate it.
 
-\textbf{Implications for this thesis:} The literature motivates three commitments: (i) treat grokking as a data- and phase-dependent phenomenon rather than a property of a specific architecture; (ii) report training dynamics with phase-aware measurements; and (iii) explicitly characterize distribution shifts using statistical tests where possible, to relate delayed generalization to measurable properties of the data.
+The quality of an SAE is described by a few quantities, which Chapter~\ref{chpt:interp_adv} reports. The \emph{fraction of variance explained} (FVE) is one minus the ratio between the squared reconstruction error and the variance of the activations; it is one for a perfect reconstruction. $L_0$ is the average number of non-zero latents per input, and measures the sparsity. A \emph{dead} latent is one that is zero on every input, and the fraction of dead latents measures how much of the dictionary is unused. These quantities trade off against each other through $\lambda$ and $m$.
 
-\section{Neuro-symbolic AI}
-Neuro-symbolic AI spans a design space ranging from symbolic-first systems (logic programs calling learned perception modules) to neural-first systems regularized or evaluated by symbolic structure. Following Kautz's taxonomy, axes include the primary substrate (neural or symbolic), the coupling strength (tight vs.~loose), and the directionality of information flow (constraints, explanations, or supervision) \cite{kautz2022thirdaisummer,Garcez2009}.
+Two limits of the method are relevant. First, an SAE is a lossy description of the activation: conclusions drawn from the latents hold for the model only to the extent that the reconstruction is faithful, which is why the residual is examined separately in Chapter~\ref{chpt:interp_adv}. Second, an SAE latent is a function of the activation, so a probe on the latents can read only what is in the activation; for the task of probing, simple baselines on the raw activations have been found to match probes on SAE latents \cite{kantamneni2025sae_probing}. The value of the SAE is in the interpretation of the latents, not in an increase of the information available.
 
-This thesis positions itself as neural-first with loose but differentiable coupling: we learn neural representations (via SAEs) and apply soft logic validators that map activations to truth scores in $[0,1]$. A validator encodes a predicate or rule as a differentiable function of features (e.g., $p(s_\ell)\in[0,1]$), aggregates them with t-norms to express conjunction/disjunction, and produces a satisfaction score or penalty. Logic Tensor Networks (LTN) are an instance of such soft logic, supporting predicate grounding over tensors and differentiable fuzzy operators \cite{serafini2016ltn}.
+\section{Adversarial perturbations and their detection}
+\label{sec:bg-adversarial}
 
-Validators serve two roles: as training-time regularizers to favor representations that satisfy desired constraints and as evaluation-time metrics to quantify constraint satisfaction and coverage. In the cross-layer setting, validators can be shared across layers to test whether semantics are preserved by $T_{\ell\to k}$.
+\subsection{Adversarial examples}
+An \emph{adversarial example} is an input obtained from a correctly classified input by a small perturbation that changes the prediction of the model \cite{szegedy2014intriguing,goodfellow2015fgsm}. For an image $x$ with label $y$, the perturbed image is $\tilde{x} = x + \delta$, and \emph{small} is defined by a norm and a \emph{budget} $\varepsilon$: the $L_\infty$ norm bounds the largest change of any pixel, and the $L_2$ norm bounds the Euclidean size of the change. An attack is \emph{successful} on an input when the prediction changes, and the \emph{attack success rate} (ASR) is the fraction of inputs on which it succeeds. The attacks used in this thesis are \emph{white-box}: the attacker knows the parameters of the model and computes gradients through it.
 
-\textbf{Implications for this thesis:} We adopt soft logic validators (LTN-style) as both losses and metrics. They provide portable semantic checks across layers and yield signals for steering. We will report satisfaction rates and penalty magnitudes alongside reconstruction/alignment metrics to assess whether aligned features remain semantically meaningful.
+\noindent\textbf{FGSM.} The Fast Gradient Sign Method \cite{goodfellow2015fgsm} takes one step of size $\varepsilon$ in the direction of the sign of the gradient of the loss with respect to the input,
+\begin{equation}
+    \tilde{x} = x + \varepsilon\,\mathrm{sign}\big(\nabla_{x}\,\mathcal{L}(f_\theta(x), y)\big),
+    \label{eq:bg-fgsm}
+\end{equation}
+which changes every pixel by exactly $\varepsilon$. It is the cheapest attack and a common reference.
 
-\section{Interpretability}
-Interpretability goals vary along two axes: local vs.~global and mechanistic vs.~post-hoc. Local methods explain particular inputs or activations; global methods summarize model behavior or circuits. Mechanistic approaches aim to uncover causal or algorithmic structure (e.g., feature-level circuits), while post-hoc methods provide approximate explanations without claiming faithful mechanism \cite{doshi2017rigorous,jacovi2020faithfulness}.
+\noindent\textbf{PGD.} Projected Gradient Descent \cite{madry2018pgd} repeats smaller steps of the same form, from a random starting point, and after each step projects the perturbation back onto the set of perturbations of norm at most $\varepsilon$. It is stronger than FGSM at the same budget.
 
-Polysemanticity, i.e. multiple unrelated features entangled within a single dimension of the residual stream, motivates SAEs: by promoting sparsity and overcomplete bases, SAEs aim to separate conflated concepts into more interpretable features. However, SAEs must be evaluated for fidelity (reconstruction), usefulness (downstream control), and stability (consistency across seeds and epochs).
+\noindent\textbf{CW.} The attack of \citeonline{carlini2017cw_attack} does not fix the budget. It searches for the smallest perturbation, in $L_2$ norm, that changes the prediction, by minimizing a sum of the squared norm of the perturbation and a term that is positive while the prediction is unchanged, with a constant that balances the two and is set by binary search.
 
-In this thesis, we use SAEs to obtain sparse features $s_\ell$ per layer, transcoders to align features across layers, and validators to attach semantic meaning to features. This triad supports both mechanistic inspection (feature alignment and validator transfer) and practical steering.
+\noindent\textbf{APGD and AutoAttack.} Auto-PGD \cite{croce2020apgd_autoattack} is a version of PGD that adapts its step size during the attack and has no parameters to tune. It is part of AutoAttack, an ensemble of attacks that is the current standard for evaluating robustness.
 
-\subsection{Criteria for actionable mechanistic interpretability}
-We evaluate interpretability by four criteria connected to downstream decisions. \textbf{Faithfulness} asks whether internal measurements track causal or algorithmic structure rather than plausible narratives; we operationalize it with intervention-aware checks and baseline comparisons \cite{jacovi2020faithfulness}. \textbf{Stability} asks whether features persist across seeds/checkpoints; we operationalize it with correspondence and drift metrics. \textbf{Transferability} asks whether local structures and validators remain meaningful across layers/variants; we operationalize it with transcoder alignment and validator consistency. \textbf{Actionability} asks whether explanations support controllable interventions; we operationalize it with steering-locality trade-off curves and collateral regression reporting.
+Adversarial perturbations are contrasted with \emph{benign} perturbations, which are not optimized against the model: additive Gaussian noise, blur, JPEG compression, and the random removal of pixels are examples, and they are commonly used to measure the robustness of a model to corruptions \cite{hendrycks2019corruptions}. The two kinds are related. For a linear classifier, the perturbation that changes the output most is aligned with the weights, and it moves the output more than random noise of the same norm by a factor that grows with the dimension of the input \cite{fawzi2016robustness_adversarial_to_random_noise}; and the error of a model under large Gaussian noise predicts the distance to its nearest adversarial examples \cite{gilmer2019adversarial_examples_noise}. That an optimized perturbation has a larger effect inside the network than a random one of equal size is therefore expected, and it is the starting point of Chapter~\ref{chpt:interp_adv}.
 
-\textbf{Implications for this thesis:} interpretability claims are accepted only when faithfulness, stability, transferability, and actionability are jointly supported by reproducible metrics in Chapter~\ref{chpt:circuitry}.
-We prioritize mechanistic interpretability with practical utility: features should reconstruct well, be sparse and stable, align across layers, and satisfy reusable validators. These criteria drive the metrics and ablations used later.
+\subsection{Detection}
+Instead of making the classifier robust, a \emph{detector} tries to recognize that an input has been attacked, so that it can be rejected. Detection is a binary classification problem, with clean inputs in one class and adversarial inputs in the other. Many detectors read the internal activations of the classifier, on the assumption that adversarial inputs leave a trace there: auxiliary classifiers on intermediate layers \cite{metzen2017detecting_adversarial}, density and uncertainty estimates \cite{feinman2017adversarial_artifacts}, the local intrinsic dimensionality of the activations \cite{ma2018lid_adversarial}, and the Mahalanobis distance of an activation to the class-conditional Gaussian distributions fitted on clean data \cite{lee2018mahalanobis}. The detector of Chapter~\ref{chpt:interp_adv} is of the first type: a linear probe on activations.
 
-\subsection{Linear Probes and Feature Attribution}
-Linear probes are linear classifiers trained on frozen representations to predict labels or properties of interest. They provide a simple measure of whether information is linearly decodable from a representation, but they do not guarantee that the representation is used by the model for its predictions. Feature attribution methods assign importance scores to input features or internal activations, often using gradients or perturbations. While useful for understanding model behavior, they can be sensitive to noise and may not reflect causal influence. Both methods are complementary to SAEs and transcoders, which aim to uncover structured, sparse representations that can be aligned and validated across layers.
+Two lessons of this literature are used in Chapter~\ref{chpt:interp_adv}. The first is that most detectors fail against an \emph{adaptive} attacker, one who knows the detector and optimizes against it together with the classifier \cite{carlini2017bypassing_detection,athalye2018obfuscated_gradients,tramer2020adaptive_attacks}, so that an evaluation without an adaptive attack overstates the security of a detector \cite{carlini2019evaluating_robustness}. The second is that detecting adversarial examples is, in a precise sense, about as hard as classifying them correctly \cite{tramer2022detection_hardness}, which makes strong detection results suspect. Chapter~\ref{chpt:interp_adv} does not propose a detector; it asks what an existing type of detector measures, which is a different question from whether it is secure.
 
-\subsection{Sparse Auto-encoders}
-A sparse auto-encoder on layer $\ell$ learns an encoder $E_\ell: h_\ell\mapsto s_\ell$ and a decoder $D_\ell: s_\ell\mapsto \hat h_\ell$ that reconstruct the residual stream from a sparse code. Sparsity encourages features that fire selectively, which can reduce polysemanticity and improve interpretability. Training typically minimizes reconstruction error with a sparsity-promoting penalty or target activation rate.
+\subsection{Measuring detection}
+A detector assigns a score to each input, and a threshold on the score gives a decision. The \emph{receiver operating characteristic} (ROC) curve is the true-positive rate as a function of the false-positive rate as the threshold varies, and the area under it, the AUC, summarizes the detector without choosing a threshold \cite{fawcett2006roc}. The AUC equals the probability that a randomly chosen positive input receives a higher score than a randomly chosen negative one; it is $0.5$ for a detector at chance and $1$ for a perfect one. Two properties of the AUC are used later. It saturates: when two detectors are both near $1$, their difference carries little information, which is why comparisons are made at budgets at which the AUC is below the ceiling. And it depends on both classes: the AUC of clean against a perturbed set measures how separable that set is from clean inputs, whatever the perturbation is, so by itself it does not say that the perturbation is adversarial.
 
-We report three primary metrics: (i) sparsity of $s_\ell$ (e.g., average activation rate), (ii) reconstruction error $\|h_\ell-\hat h_\ell\|$, and (iii) stability across seeds and epochs (feature correspondence and drift). Practical considerations include normalization of $h_\ell$, preventing dead features, and calibrating sparsity targets to balance fidelity and disentanglement.
+To avoid an optimistic estimate, the AUC is computed by cross-validation: the data are divided into $K$ parts, or \emph{folds}, the detector is trained on $K-1$ of them and evaluated on the remaining one, and the result is averaged over the $K$ choices. When several inputs derive from the same source, as a clean image and its perturbed versions do, all of them must be in the same fold, or the detector is tested on near-copies of its training data; this is \emph{grouped} cross-validation.
 
-\textbf{Implications for this thesis:} SAE outputs $s_\ell$ constitute the feature space for alignment and validation. Stability protocols (cross-seed/epoch matching) and sparsity\slash reconstruction trade-offs are part of all SAE reports and ablations.
+\section{Evaluation: constructs, controls and the status of a test}
+\label{sec:bg-evaluation}
 
-\subsection{Cross-layer Transcoder}
-As depth composes functions, semantically related signals can appear at multiple layers in transformed bases. We introduce a cross-layer transcoder $T_{\ell\to k}$ to map $s_\ell$ into the basis of layer $k$, yielding $\hat s_k$. Training objectives include alignment to $s_k$ (when available), semantic consistency under validators, and regularization to prevent degenerate solutions.
+The two studies of this thesis share a view of what an experiment has to show, which comes from the methodology of measurement and of experimental design.
 
-Evaluation covers prediction quality of $\hat s_k$ against $s_k$, transfer of validator satisfaction across layers, and stability across seeds. Care is taken to avoid the transcoder inventing semantics not present in $s_\ell$ or $s_k$ (checked via reconstruction and validator consistency tests).
+\noindent\textbf{Construct validity.} A measurement is intended to measure something, the \emph{construct}, and whether it does is a separate question from whether it is reliable \cite{cronbach1955construct_validity,jacobs2021measurement_fairness}. A detector that separates clean from adversarial inputs with high AUC is a reliable instrument; whether the construct it measures is \emph{adversarial} is what Chapter~\ref{chpt:interp_adv} tests. One requirement is \emph{discriminant validity}: an instrument for a construct should not respond equally to things that are not that construct \cite{campbell1959convergent_discriminant_validation}.
 
-\textbf{Implications for this thesis:} $T_{\ell\to k}$ enables cross-layer analysis and control. Success is defined by high alignment with $s_k$, stable mappings, and preserved validator semantics, which we quantify in Chapter~\ref{chpt:circuitry} and later.
+\noindent\textbf{Matched controls.} To attribute an effect to one property, the comparison must hold the other properties equal \cite{shadish2002experimental_designs}. The difficulty is to know which other properties matter, and a control matched on a property that is merely close to the relevant one can leave the relevant one free. Both studies turn on this point. In Chapter~\ref{chpt:learning_phenomena}, comparing training sets of the same size does not control the number of samples of each subclass. In Chapter~\ref{chpt:interp_adv}, comparing perturbations of the same input norm does not control the displacement of the activation that the detector reads.
 
-\subsection{LTN Cross-layer Transcoder}
-The LTN Cross-layer Transcoder combines layerwise SAEs, cross-layer mapping, and soft logic validators. SAEs produce sparse features per layer; $T_{\ell\to k}$ aligns these features; validators score whether features satisfy desired relations. These scores serve two functions: regularizing the transcoder to prefer semantically consistent alignments and producing signals for steering.
+\noindent\textbf{Rival hypotheses.} An experiment is informative when its possible outcomes are predicted differently by the explanations under consideration; the method of stating several explanations and designing experiments that exclude some of them is known as strong inference \cite{chamberlin1890multiple_working_hypotheses,platt1964strong_inference}. It excludes only the explanations that were stated \cite{odonohue2001weaknesses_strong_inference}. A related criterion is severity: an outcome supports a hypothesis only if the test could have produced an outcome against it \cite{mayo2018severe_testing}.
 
-At a high level, the method aims to improve interpretability that is useful for control: aligned sparse features that reconstruct well, transfer across depth, and respect declarative constraints. Detailed objectives, training schedules, and steering surfaces are specified in Chapter~4; here we motivate the combination and its expected benefits.
-The concrete LSNC protocol (predicate grounding with LoRA, composite scoring, and guided beam-search failure policies) is intentionally deferred to the methodology chapter to keep this background section conceptual.
-
-\textbf{Implications for this thesis:} This section bridges Background to Methodology. We will (i) train SAEs per layer and report sparsity\slash reconstruction\slash stability, (ii) train $T_{\ell\to k}$ and report alignment and semantic transfer, and (iii) use LTN validators both as regularizers and evaluation metrics, ultimately yielding signals for steering.
+\noindent\textbf{The status of a test.} A result obtained from an analysis that was chosen after seeing the data is weaker evidence than a result of an analysis fixed in advance, because the choice can adapt to the data even without any intention to do so \cite{gelman2014statistical_crisis}. The remedy is to state the hypothesis and the decision rule before the run \cite{nosek2018preregistration_revolution,wagenmakers2012confirmatory_agenda}. In this thesis a test is called \emph{pre-specified} when its hypothesis and decision rule were written and committed to the version-controlled repository of the project before the run; this is weaker than a registration with a third party, and the term is used in this sense only. A test whose expected outcome was written before the run, without a decision rule, is called \emph{exploratory}. The chapters state the status of each test. Finally, the absence of a difference is a claim of equivalence, which requires a margin fixed in advance and a test against it, not the failure to reject a difference \cite{lakens2017equivalence_tests}.
 
 \end{document}
