@@ -1,4 +1,4 @@
-﻿\documentclass[../ppgc-tese.tex]{subfiles}
+\documentclass[../ppgc-tese.tex]{subfiles}
 \begin{document}
 
 \begin{flushright}
@@ -8,105 +8,74 @@
 --- \textsc{J.R.R.~Tolkien}
 \end{flushright}
 
-This chapter studies one learning phenomenon, late generalization or grokking, and shows that it can be induced on demand by a controlled distribution shift between training and test data. The evidence is behavioral: it rests on training and test curves over synthetic datasets whose geometry we control, not on measurements of the models' internal representations.
+% =============================================================================
+% Chapter sources.
+%  (1) Published article: carvalho2025inducing_grokking_distribution_shifts
+%      (ICTAI 2025). Definition, datasets, Figures fig:exp_samples_... and
+%      fig:shift-equifariant. The captions of the published figures described
+%      an earlier version of the plots; they are corrected here against the
+%      code that generated them (grokking_explained, "Synthetic data
+%      analysis.ipynb", cell 5: f = 0.1; f in {0, 0.1}; f in {0, 0.01}).
+%  (2) Seeded grid of September 2026 (repository grokking_further_explained,
+%      commit 329fe6b): 1,080 MLP runs, three conditions, ten seeds.
+%      Every number of Tables tab:grok-counts, tab:grok-acc and tab:grok-eqv
+%      was computed on 2026-12-18 from
+%        studies/steps/S1_curve_baseline/out/features_all.csv
+%          (label, t_gen, te_2000 per run) and
+%        studies/steps/S4_validity_specificity/out/test_by_class.csv
+%          (test accuracy at step 100,000, overall and on rare subclasses).
+%      The detection rule is grokkingMetrics.detect_grokking with its defaults.
+% Rewritten on 2026-12-18 (decisions D2, D3, D8 of the final sprint).
+% TODO(Breno): state where the code and the per-run results of the grid are
+% available (the repository is not public yet).
+% =============================================================================
+
+This chapter studies one learning phenomenon, late generalization or grokking, and asks how the composition of the training set controls it. We build two synthetic datasets whose geometry we choose, sub-sample part of their subclasses to create a controlled distribution shift between training and test data, and measure when and how much the test accuracy improves after the training accuracy has converged. The evidence is behavioral: it rests on training and test curves, not on measurements of the internal representations of the models. An earlier version of this study was published as \cite{carvalho2025inducing_grokking_distribution_shifts}; Section~\ref{sec:grok-setup} states what this chapter takes from that article and what it adds.
 
 \section{Grokking: Late Generalization}
 \label{sec:grokking}
-The grokking phenomenon is a sudden improvement in model performance on unseen data after a period of seemingly stagnant learning, also known as late or delayed generalization. It was first detected in 2021, in the work of \cite{Grokking}. The subsequent literature attributed the phenomenon mostly to three main factors: data sparsity, large initialization values, and high regularization rates. Although the combination of these factors may indeed cause grokking in some situations, they cannot be said to be the cause or to provide a complete explanation of grokking.
+The grokking phenomenon is a sudden improvement in model performance on unseen data after a period of seemingly stagnant learning, also known as late or delayed generalization. It was first reported by \citeonline{Grokking}. The subsequent literature attributed the phenomenon mostly to three factors: data sparsity, large initialization values, and regularization. These factors can produce grokking, but they are properties of the amount of data and of the optimization. This chapter studies a different factor, the composition of the training set, with the other three held fixed.
 
-As illustrated in Figure \ref{fig:grokking-def}, grokking can be characterized by the transitioning from a low-performing region to a high-performing region as measured on the test set (curve $T_E$ in Fig.\ref{fig:grokking-def}) after the training set performance has converged ($T_R$ in Fig.\ref{fig:grokking-def}). The interval between the inflection points $\alpha_0$ (end of memorization phase) and $\alpha_1$ (start of generalization phase) signifies the transition phase, during which the test set performance gradually improves and aligns with the performance on the training set. 
+As illustrated in Figure~\ref{fig:grokking-def}, grokking can be characterized by the transition from a low-performing region to a high-performing region as measured on the test set (curve $T_E$ in Figure~\ref{fig:grokking-def}) after the training set performance has converged ($T_R$ in Figure~\ref{fig:grokking-def}). The interval between the inflection points $\alpha_0$ (end of the memorization phase) and $\alpha_1$ (start of the generalization phase) is the transition phase, during which the test set performance improves and aligns with the performance on the training set.
 
-Understanding intriguing learning phenomena such as grokking can provide valuable insights into the inner workings of deep neural networks. Late generalization challenges traditional stopping criteria, which rely on monitoring training and test set losses. While it remains difficult to predict when late generalization might occur, this chapter advances the discussion by elucidating how distribution shifts contribute to grokking. Specifically, we explore how modeling class relationships can increase the probability of generalization and guide the design of alternative stopping criteria. These findings help identify conditions under which models are more likely to generalize after training convergence.
+Late generalization challenges stopping criteria that monitor training and test losses: a model that would generalize is discarded if training stops on the plateau. Knowing the conditions under which a model is likely to generalize after training convergence is therefore of practical interest.
 
 \begin{definition}
-[Grokking]\label{grokking-definition}    
-Let $\Delta_T$ denote an interval with lower bound $\sigma_E$ containing the limit value of a converging training set performance curve at time $\alpha_0$. Let $\sigma_S \ll \sigma_E$ denote an upper bound on the test set performance measured up to time point $\alpha_0$. We say that \textit{grokking} took place if at time point $\alpha_1$ > $\alpha_0$, the test set performance is within $\Delta_T$ and remains within $\Delta_T$ for an interval $S \gg (\alpha_1 - \alpha_0)$.
+[Grokking]\label{grokking-definition}
+Let $\Delta_T$ denote an interval with lower bound $\sigma_E$ containing the limit value of a converging training set performance curve at time $\alpha_0$. Let $\sigma_S \ll \sigma_E$ denote an upper bound on the test set performance measured up to time point $\alpha_0$. We say that \textit{grokking} took place if at time point $\alpha_1 > \alpha_0$, the test set performance is within $\Delta_T$ and remains within $\Delta_T$ for an interval $S \gg (\alpha_1 - \alpha_0)$.
 \end{definition}
 
 \begin{figure}[ht]
     \centering
     \includegraphics[width=0.7\linewidth]{figures/grokking_definition.pdf}
-    \caption{An illustration of the key terms used to define grokking. After training accuracy ($T_R$) converges, test accuracy ($T_E$) transitions from a low-performance plateau (ending at $\alpha_0$) to a high-performance one (starting at $\alpha_1$). We measure the grokking intensity by the performance gain, $\Delta_S$, and its stability by the support interval, $S$.}
+    \caption{An illustration of the key terms used to define grokking. After training accuracy ($T_R$) converges, test accuracy ($T_E$) transitions from a low-performance plateau (ending at $\alpha_0$) to a high-performance one (starting at $\alpha_1$). We measure the size of the test-accuracy gain by $\Delta_S$, and its stability by the support interval, $S$.}
     \label{fig:grokking-def}
 \end{figure}
 
-\subsection{Grokking: Visualization and metrics}
+\subsection{Hypothesis and contributions}
+\label{sec:grok-hypothesis}
 
-Our study reveals that a specific type of distribution shift, caused by the sampling of data organized into classes and subclasses, can reliably produce late generalization. Unlike prior research, where grokking was observed sporadically, we demonstrate that grokking occurs systematically when certain subcategories or subpatterns in the data are under-represented. Our experiments suggest that a model's ability to generalize to unseen data depends on subtle data interactions, which may emerge under weak training signals, leading to significant improvements in test performance --- even when performance on specific subcategories remains poor.
+Our hypothesis is that late generalization depends on a distribution shift between training and test data of a specific kind: a region of the input space that the test set covers and that the training set covers with very few samples. A faint training signal from that region, close to zero but not zero, may interact with related data within a class or across nearby classes, and this interaction gives the model a reason to place its decision boundaries correctly in that region. The samples of the region are fitted early, with the rest of the training set; the generalization to the region arrives later. Regularization guides the model toward simpler solutions and influences when this happens, but it does not by itself determine whether there is anything left to generalize to after the training set is fitted.
 
-The contributions of this chapter are as follows:
+Stated as conditions, the hypothesis is that late generalization requires (i) a training regime in which fitting the training samples is the first solution found, (ii) a sub-population with few samples, but not zero, on which that first solution fails, and (iii) structure shared with the rest of the data that makes this sub-population recoverable. Sub-sampling a subclass is a controlled way of producing condition (ii) at dataset sizes at which uniform sub-sampling no longer produces it.
+
+The contributions of this chapter are:
 \begin{enumerate*}[label=(\roman*)]
-    \item We introduce two synthetic datasets based on class hierarchies, designed to serve as benchmarks for analyzing late generalization and grokking intensity; 
-    \item We replicate previous experiments and conduct new analyses, showing that grokking is more strongly associated with distribution shifts than with sparsity and regularization, as previously believed \footnote{The cripts are provided for replication in \url{\repourl}.};
-    %\item We conduct experiments on the MNIST dataset, where we induce distribution shifts via clustering of latent representations, examining the limits of our findings and providing a case study on the challenges of reproducing the phenomenon on complex real-world data;
-    \item We report results using both multilayer perceptrons and transformers, concluding that late generalization is largely architecture-independent. 
+    \item two synthetic datasets based on class hierarchies, designed as benchmarks for late generalization, in which the distance structure of the subclasses is chosen by construction;
+    \item evidence, over ten seeds and with a control without shift and a control with shuffled subclass structure, that sub-sampling subclasses produces late generalization at dataset sizes at which balanced sampling does not, that removing the subclasses entirely prevents it, and that the size of the late gain is set by how many samples of the rare subclasses remain;
+    \item evidence that, when the retained subclasses of a class are closer to a removed subclass than any other class is, the model generalizes to the removed subclass without any sample of it.
 \end{enumerate*}
 
+\section{Two synthetic datasets}\label{sec:artificial-datasets}
 
-However, if the evaluation loss decreases sharply at a later time, even after the training loss has approached zero, this indicates a capability to generalize, rather than memorization, given a very weak training signal that needs to be understood. 
-
-\subsection{Distribution-shift impact on equidistant subclasses}
-\begin{figure*}[!ht]
-    \centering
-    \begin{subfigure}[b]{\textwidth}
-         \centering
-         %\includegraphics[width=1.06cm]{figures/legend.pdf}
-         
-         \includegraphics[width=\textwidth]{figures/equidistant/result_eq_line-1.pdf}
-         \caption{Effect of dataset size on the equidistant dataset. Grokking occurs across all sample sizes, but its intensity ($\Delta_s$) is inversely proportional to the number of samples.}
-         \label{fig:balanced_data_varying_sample_size}
-    \end{subfigure}%\vspace{0.5cm}
-
-    \begin{subfigure}[t]{\linewidth}
-         \centering
-         \includegraphics[width=0.6\textwidth]{figures/equidistant/result_small.pdf}
-         \caption{Effect of subclass removal on the equidistant dataset. Removing a subclass ($f=0$, top) prevents generalization, while re-introducing a small fraction ($f=0.2$, bottom) is sufficient to induce grokking.}
-         \label{fig:small_unbalance_balance_eq}
-    \end{subfigure}
-    \hfill
-    \begin{subfigure}[t]{\linewidth}
-         \centering
-         \includegraphics[width=0.6\textwidth]{figures/equidistant/result_large.pdf}
-         \caption{Grokking in large datasets. With a highly skewed distribution ($f \ll 1$), the phenomenon is observed even in larger datasets, contrary to what was previously assumed.}
-         \label{fig:medium_unbalance_balance}
-    \end{subfigure}
-
-    \caption{Grokking dynamics in the equidistant dataset under different sampling conditions. (a) The effect of varying dataset size with balanced sampling. (b) Comparing subclass removal ($f=0$) with under-sampling ($f=0.2$). (c) Inducing grokking in large datasets with extreme imbalance.}
-    \label{fig:exp_samples_100-200_frac_0.0-0.2-1.0}
-\end{figure*}
-
-
-%This phenomenon challenges conventional wisdom and underscores the importance of evaluating model performance not just on the training data but also on unseen data to ensure robust generalization capabilities.
-
-Our hypothesis is that grokking is a statistical phenomenon derived from a distribution shift between test data and training data. This difference allows for the regularization to shift the network from purely a local minimum of the test loss surface to a minimum of the test loss as well which can be reproduced systematically.
-
-\textbf{Distribution shifts inducing grokking:}
-% \begin{itemize}
-%     \item Loss function -> strong incentive to keep decision boundaries
-%     \item Regularization as a tool to reach a simpler minimum (less parameters)
-% \cite{Grokking} showed grokking in models that do not rely on an internal latent space to represent the data points which points that although the particular model is relevant the data distribution is a more determinant factor.
-% \end{itemize}
-The phenomenon of grokking, induced by distribution shifts, can be attributed to several key factors.
-Firstly, even a faint, i.e. close to zero, training signal may interact with related data within a class or across nearby classes to provide an incentive for models to maintain decision boundaries.
-Additionally, regularization serves as a tool to guide models toward simpler solutions with a sparse weight matrix influencing but not determining the occurrence of grokking.
-Research by \cite{Grokking} demonstrated grokking in models that do not rely on an internal latent space to represent data, suggesting that while the specific model architecture may be relevant, it is the underlying data distribution and the compounding of learning that will determine late generalization.
-
-
-In order to confirm or reject our hypothesis, we created two synthetic datasets that allow for controlling the assumed underlying conditions for grokking, as described next. 
-
-%We then... NIST data set... to test those conditions in a more realistic setting.
-
-
-\section{New Synthetic Datasets for Grokking}\label{sec:artificial-datasets}
-
-The two synthetic datasets introduced in this chapter enable the induction of grokking with minimal tuning of model parameters, avoiding an extensive search of the parameter space. They allow us to create a controlled shift between the training and test distributions and to decide how much information each subclass carries, as detailed below. Both datasets are released with the code accompanying this thesis\footnote{\url{\repourl}}, and Appendix~\ref{app:dataset-creation} documents their construction step by step.
+The two synthetic datasets introduced in this chapter allow us to create a controlled shift between the training and test distributions and to decide how much information each subclass carries, as detailed below. Both datasets are released with the code accompanying this thesis\footnote{\url{\repourl}}, and Appendix~\ref{app:dataset-creation} documents their construction step by step.
 
 The primary goal of the datasets is to be linearly separable when considering all sample dimensions $d$, while also being non-trivial to solve under noise or extreme down-sampling. The datasets are defined by projecting classes onto a $d$-dimensional space using multivariate normal distributions, ensuring control over both class definitions and their distances in that space.
 
 We define classes $C_1, \dots, C_n$, where each class $C_i$, $1 \leq i \leq n$, is the union of the samples in the disjoint subclasses $C_{i,1}, \dots, C_{i,m}$. We say that $C_i = \bigcup_{j=1}^{m} C_{i,j}$, and $C_{i,p} \cap C_{i,k} = \emptyset$ for all $k \neq p$. The classification target is always the class $C_i$; subclasses are never shown to the model and exist only to define the geometry of the data and to control the sampling. The above structure of classes and subclasses mimics the organization of some real-world datasets, such as COCO \cite{lin2014COCO}, which is used in image segmentation where objects can be part of a larger scene or other objects. More importantly, it provides a straightforward and effective method to induce distribution shifts on demand by down-sampling specific subclasses while preserving the original proportions of the other classes.
 
 \noindent\textbf{Design rationale.}
-Our hypothesis (Section~\ref{sec:grokking}) states that a faint training signal may interact with related data \emph{within a class or across nearby classes} to sustain a decision boundary that the loss alone no longer rewards. This statement has two separable ingredients: (i) the existence of a small number of samples from the shifted region of the input space, which provides the faint signal itself; and (ii) the existence of retained training data that is \emph{related} to that region, which provides something for the faint signal to interact with. The two datasets are designed to isolate ingredient (ii) while keeping everything else fixed. They share the same generator, the same dimensionality $d = 117$, the same noise model, the same four-way classification target, and the same sub-sampling protocol; the only manipulated variable is the geometry of the subclasses relative to the classes. In the first dataset, every subclass is equidistant from every other subclass, so removing a subclass leaves its region of the input space without any preferential neighbor in the training set: the region can only be recovered from the samples of the removed subclass itself. In the second dataset, the subclasses of a class are strictly closer to each other than to the subclasses of any other class, so the retained subclasses of a class always \emph{cover} the region of a removed sibling. We refer to this second situation as \emph{proximity-mediated information transfer}, and define it operationally in Table~\ref{tab:removed-neighbors}: given a removed subclass, we compare the distance from its centroid to the nearest retained centroid of the same class with the distance to the nearest retained centroid of any other class. Transfer is possible when the former is strictly smaller; it is absent when the two are equal.
+Our hypothesis (Section~\ref{sec:grokking}) states that a faint training signal may interact with related data \emph{within a class or across nearby classes} to sustain a decision boundary that the loss alone no longer rewards. This statement has two separable ingredients: (i) the existence of a small number of samples from the shifted region of the input space, which provides the faint signal itself; and (ii) the existence of retained training data that is \emph{related} to that region, which provides something for the faint signal to interact with. The two datasets are designed to isolate ingredient (ii) while keeping everything else fixed. They share the same generator, the same dimensionality $d = 117$, the same noise model, the same four-way classification target, and the same sub-sampling protocol; the only manipulated variable is the geometry of the subclasses relative to the classes. In the first dataset, every subclass is equidistant from every other subclass, so removing a subclass leaves its region of the input space without any preferential neighbor in the training set: the region can only be recovered from the samples of the removed subclass itself. In the second dataset, the subclasses of a class are strictly closer to each other than to the subclasses of any other class, so the retained subclasses of a class always \emph{cover} the region of a removed sibling. We refer to this second situation as \emph{transfer between neighboring subclasses}, or simply \emph{transfer}, and define it operationally in Table~\ref{tab:removed-neighbors}: given a removed subclass, we compare the distance from its centroid to the nearest retained centroid of the same class with the distance to the nearest retained centroid of any other class. Transfer is possible when the former is strictly smaller; it is absent when the two are equal.
 
 \noindent\textbf{Common construction.}
 Both datasets are produced by the same generator, which we summarize here and detail in Appendix~\ref{app:dataset-creation}. Let $p = 9$ be the number of \emph{dimension groups} and $r = 13$ the number of dimensions per group, so that $d = pr = 117$. A subclass is identified with a binary code $c \in \{0,1\}^p$, and we write $b_\ell(c)$ for its $\ell$-th bit. For every group $\ell$ we draw, once, two centers $\mu_\ell^0 \sim \mathcal{U}[-1,1]^r$ and $\mu_\ell^1 = \mu_\ell^0 + u_\ell$ with $\|u_\ell\| = 1$, and a single covariance $\Sigma_\ell = R_\ell^\top S_\ell^2 R_\ell$, where $S_\ell$ is diagonal with entries $0.125\,(1 \pm 0.25\,\xi)$, $\xi \sim \mathcal{U}[0,1]$, and $R_\ell$ is a product of random Givens rotations with angles in $\pm[\pi/6, \pi/3]$. A sample of subclass $c$ is the concatenation $x = (x_1, \dots, x_p)$ of $p$ independent blocks,
@@ -130,7 +99,7 @@ We cause arbitrary distribution shifts in the datasets by selecting a specific s
 \end{equation}
 Whenever rounding leaves a residual $\gamma_D - (\gamma_s s_s + \gamma_r s_r) \neq 0$, it is distributed one sample at a time to the subclasses with the largest (or smallest) rounding remainders, so that exactly $\gamma_D$ samples are drawn. For example, with four classes of two subclasses each, $\gamma_D = 2000$, $f = 0.2$, and one sub-sampled subclass per class ($\gamma_s = \gamma_r = 4$), we obtain $s_{s} = \operatorname{round}(0.2 \cdot 2000 / 4.8) = 83$ and $s_{r} = \operatorname{round}(2000 / 4.8) = 417$ samples, which sum to exactly $2000$.
 
-In every experiment reported in this chapter, the sub-sampled subclasses are half of the subclasses of \emph{each} class, chosen once at random with a fixed seed and kept fixed across runs, so that $\gamma_s = \gamma_r$. Training sets of size $\gamma_D$ are drawn from a held-out training pool according to Equation~\ref{eq:num_samples_unbalanced}, whereas the test set is a balanced sample of $10{,}000$ examples in which every subclass is equally represented. The distribution shift is therefore entirely on the training side, and $f$ controls its severity: $f = 1$ is the balanced case and $f = 0$ removes the sub-sampled subclasses altogether. We study equidistant subclasses (Dataset~1) and equivariant subclasses (Dataset~2), as described next.
+In every experiment reported in this chapter, the sub-sampled subclasses (the \emph{rare} subclasses; the remaining ones are the \emph{common} subclasses) are half of the subclasses of \emph{each} class, chosen once at random with a fixed seed and kept fixed across runs, so that $\gamma_s = \gamma_r$. Training sets of size $\gamma_D$ are drawn from a held-out training pool according to Equation~\ref{eq:num_samples_unbalanced}, whereas the test set is a balanced sample of $10{,}000$ examples in which every subclass is equally represented. The distribution shift is therefore entirely on the training side, and $f$ controls its severity: $f = 1$ is the balanced case and $f = 0$ removes the sub-sampled subclasses altogether. We study equidistant subclasses (Dataset~1) and equivariant subclasses (Dataset~2), as described next.
 
 \begin{figure*}[t]
     \centering
@@ -152,9 +121,9 @@ In every experiment reported in this chapter, the sub-sampled subclasses are hal
     \label{fig:synthetic_dataset}
 \end{figure*}
 
-\noindent \textbf{Dataset 1 (equidistant subclasses)}\label{sec:eqdist-dataset}: this dataset is the control regime, in which no proximity-mediated transfer is possible. It has $4$ classes, $C_1,\dots, C_4$, each composed of two disjoint subclasses, $C_i = C_{i,1} \cup C_{i,2}$. The eight subclasses are the codes of a maximum clique of the graph that connects codes at Hamming distance exactly $2$, so by Equation~\ref{eq:centroid-distance} the centroids of all subclasses --- no matter which class they belong to --- are at the same distance $\sqrt{2}$ from one another. The classes are formed by pairing these codes, and the resulting class centroids are also equidistant, at distance $1$ from one another. This concept is illustrated in Figure~\ref{fig:group_eqdist}. As a consequence, when one subclass per class is removed from the training set, the nearest retained centroid is at distance $\sqrt{2}$ both within the same class and in every other class (Table~\ref{tab:removed-neighbors}). Nothing in the retained data indicates to which class the removed region belongs, and its assignment is left entirely to the inductive bias of the model and the optimizer. This dataset therefore tests whether late generalization requires at least a faint signal from the shifted region itself: if it does, we expect $f = 0$ to leave the model on a plateau and small $f > 0$ to produce grokking. The released files contain $2{,}500$ samples per subclass ($20{,}000$ per split).
+\noindent \textbf{Dataset 1 (equidistant subclasses)}\label{sec:eqdist-dataset}: this dataset is the control regime, in which no transfer between neighboring subclasses is possible. It has $4$ classes, $C_1,\dots, C_4$, each composed of two disjoint subclasses, $C_i = C_{i,1} \cup C_{i,2}$. The eight subclasses are the codes of a maximum clique of the graph that connects codes at Hamming distance exactly $2$, so by Equation~\ref{eq:centroid-distance} the centroids of all subclasses --- no matter which class they belong to --- are at the same distance $\sqrt{2}$ from one another. The classes are formed by pairing these codes, and the resulting class centroids are also equidistant, at distance $1$ from one another. This concept is illustrated in Figure~\ref{fig:group_eqdist}. As a consequence, when one subclass per class is removed from the training set, the nearest retained centroid is at distance $\sqrt{2}$ both within the same class and in every other class (Table~\ref{tab:removed-neighbors}). Nothing in the retained data indicates to which class the removed region belongs, and its assignment is left entirely to the inductive bias of the model and the optimizer. This dataset therefore tests whether late generalization requires at least a faint signal from the shifted region itself: if it does, we expect $f = 0$ to leave the model on a plateau and small $f > 0$ to produce grokking. The released files contain $2{,}500$ samples per subclass ($20{,}000$ per split).
 
-\noindent \textbf{Dataset 2 (equivariant subclasses)}\label{sec:similar-dataset}: this dataset is the transfer regime. It has $4$ classes, each composed of $10$ subclasses. The four classes are built around four \emph{seed} codes at mutual Hamming distance $6$; each class consists of its seed together with the nine codes at Hamming distance $1$ from it. By Equation~\ref{eq:centroid-distance}, within a class the seed subclass is at distance $1$ from each of the other nine, which are at distance $\sqrt{2}$ from one another; across classes, subclass centroids are at distance at least $2$ (Hamming distance at least $4$). That is, if $\centroid{C_{i,j}}$ is the centroid of subclass $j$ of class $i$, then
+\noindent \textbf{Dataset 2 (equivariant subclasses)}\label{sec:similar-dataset}: this dataset is the transfer regime.\footnote{The name \emph{equivariant} follows the published article \cite{carvalho2025inducing_grokking_distribution_shifts}. It refers to the equal within-class spread of the subclasses and is unrelated to equivariance under a group action, the usual meaning of the term in machine learning.} It has $4$ classes, each composed of $10$ subclasses. The four classes are built around four \emph{seed} codes at mutual Hamming distance $6$; each class consists of its seed together with the nine codes at Hamming distance $1$ from it. By Equation~\ref{eq:centroid-distance}, within a class the seed subclass is at distance $1$ from each of the other nine, which are at distance $\sqrt{2}$ from one another; across classes, subclass centroids are at distance at least $2$ (Hamming distance at least $4$). That is, if $\centroid{C_{i,j}}$ is the centroid of subclass $j$ of class $i$, then
 \[
 \|\centroid{C_{i,j}} - \centroid{C_{i,l}}\| \leq \sqrt{2} < 2 \leq \|\centroid{C_{i,j}} - \centroid{C_{k,l}}\|
 , \quad i \neq k,
@@ -163,7 +132,7 @@ for all $j, l$. Subclasses within a class are thus closer to each other than to 
 
 \begin{table}[t]
     \centering
-    \caption{Distance from the centroid of each removed subclass to the nearest retained centroid of the same class and of any other class, for the sub-sampling used in the experiments (half of the subclasses of every class). ``Removed'' lists which subclasses of the class are removed; ``others'' are non-seed subclasses. Values follow from Equation~\ref{eq:centroid-distance} and match the released files to two decimal places. Proximity-mediated transfer is possible when the same-class distance is strictly smaller.}
+    \caption{Distance from the centroid of each removed subclass to the nearest retained centroid of the same class and of any other class, for the sub-sampling used in the experiments (half of the subclasses of every class). ``Removed'' lists which subclasses of the class are removed; ``others'' are non-seed subclasses. Values follow from Equation~\ref{eq:centroid-distance} and match the released files to two decimal places. Transfer between neighboring subclasses is possible when the same-class distance is strictly smaller.}
     \label{tab:removed-neighbors}
     \small
     \begin{tabular}{llcccl}
@@ -180,74 +149,204 @@ for all $j, l$. Subclasses within a class are thus closer to each other than to 
 \end{table}
 
 \noindent\textbf{Limitations of the comparison.}
-The two datasets differ not only in geometry but also in the number of subclasses per class ($2$ versus $10$) and, consequently, in the number of retained subclasses per class after sub-sampling ($1$ versus $5$). A model trained on Dataset~2 therefore sees a more diverse support for each class, and part of the difference in behavior at $f = 0$ could in principle be attributed to this diversity rather than to proximity alone. The geometry of Dataset~1 rules out proximity-mediated transfer regardless of how many subclasses are retained, so the control is sound; disentangling diversity from proximity in the transfer regime would require an equivariant variant with two subclasses per class, which we leave for future work.
+The two datasets differ not only in geometry but also in the number of subclasses per class ($2$ versus $10$) and, consequently, in the number of retained subclasses per class after sub-sampling ($1$ versus $5$). A model trained on Dataset~2 therefore sees a more diverse support for each class, and part of the difference in behavior at $f = 0$ could in principle be attributed to this diversity rather than to proximity alone. The geometry of Dataset~1 rules out this transfer regardless of how many subclasses are retained, so the control is sound; disentangling diversity from proximity in the transfer regime would require an equivariant variant with two subclasses per class, which we leave for future work.
+
+\section{Experimental setup}\label{sec:grok-setup}
+
+\noindent\textbf{Models and training.}
+The model is a multi-layer perceptron (MLP) with three hidden layers of $256$ units and ReLU activations, without normalization or dropout; its input is the $117$-dimensional sample and its output has four units. We train with the Adam optimizer, a learning rate of $10^{-3}$, a weight decay of $10^{-4}$ applied as an $L_2$ penalty, the cross-entropy loss, and batches of $200$ samples. After the default initialization, all parameters are multiplied by a scale factor of $8$, as in \citeonline{liu2022Grokking}. Training and test accuracy are evaluated every $100$ optimization steps. These hyperparameters are the same in every experiment of this chapter: the learning rate, the weight decay and the initialization scale are held fixed, and only the composition of the training set changes.
+
+\noindent\textbf{Two sets of runs.}
+The chapter reports two sets of runs with this configuration.
+The \emph{published runs} are those of \cite{carvalho2025inducing_grokking_distribution_shifts}: ten runs per configuration, on an NVIDIA V100 GPU, shown up to $20{,}000$ or $50{,}000$ steps. The seeds of the weight initialization and of the mini-batch order were not recorded, so these runs can be reproduced only statistically. Figures~\ref{fig:exp_samples_100-200_frac_0.0-0.2-1.0} and~\ref{fig:shift-equifariant} show them.
+The \emph{seeded grid} was run for this thesis after the publication, to add the controls that the published runs lack. It has ten seeds per configuration (the same seed fixes the data sample and the weight initialization of a run), $100{,}000$ steps per run, training set sizes $\gamma_D \in \{100, 200, 500, 1000, 2000, 5000\}$, and three conditions:
+\begin{itemize}
+    \item \emph{treatment}: the rare subclasses are sub-sampled with $f \in \{0, 0.01, 0.05, 0.1, 0.2\}$ in the equidistant dataset and $f \in \{0, 0.2\}$ in the equivariant dataset;
+    \item \emph{no shift}: $f = 1$, the balanced sample;
+    \item \emph{shuffled structure}: before sub-sampling, the subclass labels of the training samples are permuted within each class. The class labels, which are the training target, and the subclass sizes are unchanged, so $f$ removes the same number of samples, but no longer from a coherent region of the input space. The test set is not shuffled.
+\end{itemize}
+The grid has $1{,}080$ MLP runs. For a given seed, the training sets of different sizes are nested. Tables~\ref{tab:grok-counts}, \ref{tab:grok-acc} and~\ref{tab:grok-eqv} report it.
+
+\noindent\textbf{Number of rare samples.}
+By Equation~\ref{eq:num_samples_unbalanced}, in the equidistant dataset each rare subclass has, for $\gamma_D = 500$, $1$, $6$, $11$ and $21$ training samples at $f = 0.01$, $0.05$, $0.1$ and $0.2$, against $63$ in the balanced sample; for $\gamma_D = 5000$ it has $12$, $60$, $114$ and $208$, against $625$. For $\gamma_D \leq 200$ and $f = 0.01$ the rounding leaves no rare sample, so these cells coincide with $f = 0$.
+
+\noindent\textbf{Detection rule.}
+To count runs, Definition~\ref{grokking-definition} is applied to each pair of curves with fixed thresholds. Let the band be the interval within $0.02$ of the final training accuracy. A run is \emph{detected} as grokking if (a) the training accuracy enters the band and stays in it; (b) the test accuracy enters the band, and stays in it for at least $100$ consecutive evaluations, only after the training accuracy has done so; (c) on entering the band, the test accuracy is at least $0.05$ above its maximum before the convergence of training; and (d) the test accuracy remains in the band for at least five times the length of the transition. The rule is conservative in two ways. A run whose test accuracy improves late but stops more than $0.02$ below the training accuracy is not detected, however large the gain. With $100{,}000$ training steps, condition (d) cannot be met by a transition that ends after about $16{,}750$ steps. For this reason we report, next to the counts, the test accuracy early in training (at step $2{,}000$) and at the end (step $100{,}000$), and we rest the conclusions on cells in which the count is unambiguous.
 
 \section{Experimental Results}\label{sec:results}
 
-All our experiments were designed to run on a single GPU, although we ran multiple experiments in parallel to expedite the data analysis process. Each compute node used in the experiments was equipped with an NVIDIA V100 GPU and 16 GB of memory. We conducted experiments in batches, varying the sample size, fraction $f$, and model parameters such as the learning rate and weight decay. Each batch took less than 24 hours to run under these settings. For robustness sake, the results presented in this chapter are aggregated from 10 independent runs. 
+\subsection{Equidistant subclasses: published runs}
 
-\subsection{Network architectures evaluated}\label{sec:archtectures}
- % \begin{itemize}
- %     \item MLP
- %     \item 2-layer Transformer
- %     \item Throughout the paper we are showing results for the MLP architecture since the results on both architectures showed very similar behavior. For completeness, the reader might refer to the appendices~\ref{app:equivariant_dataset}, and~\ref{app:equidistant_dataset} for the results on the 2-layer transformer architecture.
- %     \item The start of each plot in this paper occurs after 100 optimization steps, this is usually enough time for the algorithm converge to perfect train accuracy.
- %     \item We use a batch size of 200 samples in all our experiments, except in the cases we downsample a training dataset to 100 samples to investigate its impact in the grokking phenomenon, in this case we use batch size of 100 samples.
- % \end{itemize}
+\begin{figure*}[!ht]
+    \centering
+    \begin{subfigure}[b]{\textwidth}
+         \centering
+         \includegraphics[width=\textwidth]{figures/equidistant/result_eq_line-1.pdf}
+         \caption{Effect of the training set size at $f = 0.1$. The test accuracy improves after the training accuracy has converged; the size of the late gain decreases as the number of samples increases.}
+         \label{fig:balanced_data_varying_sample_size}
+    \end{subfigure}
 
-%We evaluated different architectures on each dataset to inspect how training behaves and under which conditions grokking occurs.
+    \begin{subfigure}[t]{\linewidth}
+         \centering
+         \includegraphics[width=0.6\textwidth]{figures/equidistant/result_small.pdf}
+         \caption{Subclass removal against sub-sampling. With the rare subclasses removed ($f = 0$, top) the test accuracy stays on a plateau; with a fraction of them kept ($f = 0.1$, bottom) it rises late.}
+         \label{fig:small_unbalance_balance_eq}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{\linewidth}
+         \centering
+         \includegraphics[width=0.6\textwidth]{figures/equidistant/result_large.pdf}
+         \caption{Larger training sets with an extreme imbalance: $f = 0$ (top) and $f = 0.01$ (bottom). Within the $20{,}000$ steps shown, the rise at $f = 0.01$ has only started.}
+         \label{fig:medium_unbalance_balance}
+    \end{subfigure}
 
-We conducted our experiments using two different architectures: a Multi-layer Perceptron (MLP) and a 2-layer Transformer.
-Throughout this chapter, we primarily present results for the MLP architecture since the results obtained with both architectures exhibited very similar patterns.
-For completeness, the results obtained with the 2-layer Transformer can be found in the git repository. %Appendix~\ref{app:dataset-creation}.
-We also provide the code for replicating the experiments in the repository \url{\repourl}.
+    \caption{Published runs on the equidistant dataset (MLP; mean of ten runs, the band is the $95\%$ confidence interval over runs; training accuracy in orange, test accuracy in blue). The labels on the right of each row give the value of $f$. The captions of the published article described an earlier version of these plots (balanced sampling in (a), $f = 0.2$ in (b), $f = 0.01$ and $0.05$ in (c)); the captions here state what the plots show.}
+    \label{fig:exp_samples_100-200_frac_0.0-0.2-1.0}
+\end{figure*}
 
-% Each plot in this paper starts after 100 optimization steps, which is typically sufficient for the algorithm to converge to perfect training accuracy. In all our experiments, we use a batch size of 200 samples.
-%
-In the experiments reported in this chapter we set the learning rate of the models to $10^{-3}$, the weight decay to $10^{-4}$, and have an initialization scale factor of 8 (i.e., we multiply all the weights of the model to this number as described in \cite{liu2022Grokking}, for both architectures tested.
+Figure~\ref{fig:exp_samples_100-200_frac_0.0-0.2-1.0} shows the published runs. In panel~(a), with $f = 0.1$, the training accuracy is at its final value from the first evaluations, and the test accuracy rises thousands of steps later; the rise is large for $100$ samples and small for $1{,}000$ or more, where the test accuracy is already high on the plateau. Panel~(b) compares the removal of the rare subclasses with their sub-sampling: at $f = 0$ the test accuracy stays near $0.6$, and at $f = 0.1$ it rises late. Panel~(c) repeats the comparison for larger training sets and $f = 0.01$; the test accuracy rises, but within the $20{,}000$ steps shown it does not approach the training accuracy.
 
-\textbf{Distribution-shift caused by data sparsity} When performing a balanced down-sampling of our training set, i.e. without forcing any subclass to be sampled more than any other, we find that grokking diminishes as the number of samples increases, only existing in considerably small sample sizes, as depicted in Figure~\ref{fig:balanced_data_varying_sample_size}. This is consistent with the literature, as discussed in Section~\ref{sec:grokking}.
+These runs do not include a balanced sample of the equidistant dataset, so they do not show what happens without the shift, and they do not separate the effect of sub-sampling a subclass from the effect of having few samples. The seeded grid adds these comparisons.
 
-\textbf{Distribution-shift caused by unbalanced equidistant subclass sampling}
-In order to evaluate the impact of distribution shifts in the  occurrence of grokking, we evaluated different data unbalancing created by the use of different values for $f$ as described in Section~\ref{sec:artificial-datasets}. It is clear from Figure~\ref{fig:small_unbalance_balance_eq} that removing completely a subclass has a detrimental effect on generalization, with the models being stuck on a sub-optimal plateau. Nevertheless, adding even a very small number of examples in that subclass (as defined by the fraction e.g. $f = 0.01$ of the missing subclasses) not only allowed the model to generalize well, but allowed the model to generalize late (i.e. grokking occurred). Since this very small fraction of the examples was not visibly relevant for training (was not misclassified) their impact on the test set performance was seen only after training converged and weight decay led the network to a more sparse internal representation.
+\subsection{Equidistant subclasses: the seeded grid}
 
-When we increase the training data size, as mentioned, we see a diminishing effect on grokking. In order to keep analyzing this, we then evaluated more aggressive imbalance factors, such as $f = 0.01$ and $f = 0.05$. In a nutshell, Figure~\ref{fig:medium_unbalance_balance} shows that the data distribution shift alone is able to induce late generalization.
+\begin{table}[ht]
+    \centering
+    \caption{Equidistant dataset, MLP, seeded grid: number of runs, out of ten, detected as grokking by the rule of Section~\ref{sec:grok-setup}, by fraction $f$ and training set size $\gamma_D$. Under shuffled structure the counts are nearly the same for every $f$, and the row gives their range over $f \in \{0, 0.01, 0.05, 0.1, 0.2, 1\}$.}
+    \label{tab:grok-counts}
+    \small
+    \begin{tabular}{llcccccc}
+        \toprule
+        Condition & $f$ & $100$ & $200$ & $500$ & $1000$ & $2000$ & $5000$ \\
+        \midrule
+        \multirow{5}{*}{Treatment}
+         & $0$    & 0 & 0 & 0 & 0 & 0 & 0 \\
+         & $0.01$ & 0 & 0 & 0 & 0 & 0 & 0 \\
+         & $0.05$ & 0 & 0 & 0 & 4 & 1 & 0 \\
+         & $0.1$  & 0 & 10 & 8 & 8 & 1 & 0 \\
+         & $0.2$  & 7 & 10 & 5 & 0 & 0 & 0 \\
+        \midrule
+        No shift & $1$ & 10 & 9 & 0 & 0 & 0 & 0 \\
+        \midrule
+        Shuffled structure & all & 10 & 8--10 & 0--1 & 0 & 0 & 0 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
-% -----------------
-\subsection{Distribution-shift impact on equivariant subclasses}
-We investigate the effects of sampling strategies on the grokking phenomenon by examining unbalanced sampling of classes. Firstly, we analyze balanced sampling of classes, as illustrated in Figure~\ref{fig:shift-equifariant}. Next, we explore the impact of unbalanced sampling, depicted in Figure~\ref{fig:equivariant-few-samples}. Our findings reveal proximity-mediated information transfer among the subclasses of a class, in the sense defined in Section~\ref{sec:artificial-datasets} and Table~\ref{tab:removed-neighbors}, which is evidenced by the comparison between the similar graphs with and without sampling (Figures~\ref{fig:equivariant-no-sample} and \ref{fig:equivariant-few-samples}).
+\begin{table}[ht]
+    \centering
+    \caption{Equidistant dataset, MLP, seeded grid: median test accuracy over ten runs at step $2{,}000$ and at step $100{,}000$ (early\,/\,final). In $911$ of the $1{,}080$ MLP runs of the grid, the training accuracy is stably in the band from the first evaluation, at step $100$; in the other runs, drops of the training accuracy during training delay the convergence in the sense of the rule.}
+    \label{tab:grok-acc}
+    \small
+    \begin{tabular}{lcccccc}
+        \toprule
+        $f$ & $100$ & $200$ & $500$ & $1000$ & $2000$ & $5000$ \\
+        \midrule
+        $0$    & 0.61\,/\,0.65 & 0.64\,/\,0.63 & 0.63\,/\,0.63 & 0.63\,/\,0.63 & 0.63\,/\,0.63 & 0.64\,/\,0.63 \\
+        $0.01$ & 0.61\,/\,0.62 & 0.62\,/\,0.62 & 0.65\,/\,0.84 & 0.68\,/\,0.91 & 0.74\,/\,0.96 & 0.82\,/\,0.98 \\
+        $0.05$ & 0.67\,/\,0.87 & 0.70\,/\,0.94 & 0.77\,/\,0.98 & 0.83\,/\,0.99 & 0.89\,/\,1.00 & 0.95\,/\,1.00 \\
+        $0.1$  & 0.71\,/\,0.96 & 0.79\,/\,0.99 & 0.86\,/\,0.99 & 0.91\,/\,1.00 & 0.94\,/\,1.00 & 0.97\,/\,1.00 \\
+        $0.2$  & 0.77\,/\,0.99 & 0.84\,/\,1.00 & 0.91\,/\,1.00 & 0.95\,/\,1.00 & 0.97\,/\,1.00 & 0.98\,/\,1.00 \\
+        \midrule
+        $1$ (no shift) & 0.86\,/\,1.00 & 0.91\,/\,1.00 & 0.95\,/\,1.00 & 0.97\,/\,1.00 & 0.98\,/\,1.00 & 0.99\,/\,1.00 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
-\textbf{Distribution-shift caused by unbalanced equivariant subclass sampling}
-The other setting evaluated in our experiments consisted of inducing different imbalances, using different values of $f$ as described in Section~\ref{sec:artificial-datasets}. The first noteworthy result here is that we were able to detect grokking even in the cases where samples were removed completely from specific subclasses, as depicted in Figure~\ref{fig:equivariant-few-samples}. This surprising behavior contrasts with the results obtained for the equidistant dataset. It is attributed to the fact that in the equivariant case, subclasses of a given class are closer to each other than to subclasses of other classes (Table~\ref{tab:removed-neighbors}): the retained subclasses of a class cover the region of a removed sibling and thus carry information that may result in grokking, whereas in the equidistant case the removed region is equally close to every class.
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\linewidth,trim=0 0 0 40,clip]{figures/equidistant/grid_acc_by_fraction_mlp.pdf}
+    \caption{Equidistant dataset, MLP, seeded grid: test accuracy against the optimization step (logarithmic axis), mean of ten runs, one curve per fraction $f$ and one panel per training set size. The curves for $f = 0.05$ and $f = 0.2$ belong to a later batch of runs and are not in this plot; Tables~\ref{tab:grok-counts} and~\ref{tab:grok-acc} include them.}
+    \label{fig:grok-grid}
+\end{figure}
+
+Tables~\ref{tab:grok-counts} and~\ref{tab:grok-acc} and Figure~\ref{fig:grok-grid} give the results of the grid for the equidistant dataset. We read them in five steps.
+
+\noindent\textbf{Small training sets: late generalization without any shift.}
+With $100$ or $200$ training samples, late generalization is detected in the balanced sample ($10$ and $9$ of ten runs) and under shuffled structure ($8$ to $10$ of ten runs, for every $f$). In this regime the phenomenon does not depend on the shift or on the subclass structure. It is the regime of data sparsity described by the literature (Section~\ref{sec:grokking}), and the published runs with small training sets are in it.
+
+\noindent\textbf{Larger training sets: late generalization only with the shift.}
+With $500$ samples or more, no run of the balanced sample is detected, and at most one in ten under shuffled structure. The treatment is detected in $8$ of ten runs at $f = 0.1$ with $500$ and with $1{,}000$ samples, in $5$ at $f = 0.2$ with $500$, and in $4$ at $f = 0.05$ with $1{,}000$. The accuracies show the reason (Table~\ref{tab:grok-acc}): without shift, the test accuracy at step $2{,}000$ is already $0.95$ or more, so little is left to gain; with the rare subclasses sub-sampled it is between $0.65$ and $0.95$ at step $2{,}000$ for $500$ and $1{,}000$ samples, and it reaches $0.84$ to $1.00$ at the end. Sub-sampling a subclass therefore produces late generalization at training set sizes at which balanced sampling does not. The shuffled-structure control shows that removing the same number of samples is not sufficient: the samples must be removed from a coherent region of the input space.
+
+\noindent\textbf{No sample, no generalization.}
+With the rare subclasses removed ($f = 0$), no run is detected at any size, and the test accuracy stays between $0.61$ and $0.65$ from step $2{,}000$ to step $100{,}000$. At the end of training, the median accuracy on the test samples of the removed subclasses is between $0.26$ and $0.30$, against $1.00$ on the other subclasses; with four classes, $0.25$ is chance. This is what the geometry of the dataset predicts: a removed subclass is equally distant from the retained subclasses of every class (Table~\ref{tab:removed-neighbors}), so nothing in the training set indicates its class.
+
+\noindent\textbf{Very few samples: a large late gain that stays partial.}
+At $f = 0.01$ no run is detected, but the test accuracy rises late and by a large amount when at least one sample of each rare subclass is present: from $0.65$ to $0.84$ with $500$ samples (one sample per rare subclass), from $0.68$ to $0.91$ with $1{,}000$ (two samples), from $0.74$ to $0.96$ with $2{,}000$ (five samples), and from $0.82$ to $0.98$ with $5{,}000$ (twelve samples). The final accuracy on the rare subclasses is $0.68$, $0.81$, $0.93$ and $0.97$, respectively. The rule does not detect these runs because the test accuracy does not enter the band and stay in it: it stops more than $0.02$ below the training accuracy, or reaches the band only near the end of training. The late gain is thus present in training sets of up to $5{,}000$ samples, which is beyond the sizes at which balanced sampling shows it, but in this range it closes the gap between training and test only in part. With $100$ and $200$ samples, $f = 0.01$ leaves no rare sample and the cells behave as $f = 0$.
+
+\noindent\textbf{The shift sets the size of the late gain, not its time.}
+In the $202$ runs of the grid that the rule detects, across the three conditions and the two datasets, the test accuracy enters the band between step $9{,}300$ and step $16{,}400$, with a median of $11{,}000$ and an interquartile range of $10{,}500$ to $11{,}700$. In the equidistant dataset the median is $11{,}800$ in the treatment, $10{,}800$ without shift and $10{,}900$ under shuffled structure. The time of the transition is therefore nearly the same whether or not there is a shift, and Figure~\ref{fig:grok-grid} shows the same alignment for the runs that the rule does not detect. What changes with the composition of the training set is how much test accuracy is deferred to the transition: nothing at $f = 0$, where the rare region is never recovered; a large amount when a few rare samples are present; and little in a balanced sample that is not small. We did not vary the weight decay or the initialization scale, so we cannot say what sets the time of the transition; that it does not depend on the composition of the training set is consistent with the accounts that attribute the delay to the initialization scale and to the regularization \cite{liu2022Grokking}.
+
+\subsection{Equivariant subclasses}
 
 \begin{figure*}[t]
     \centering
     \begin{subfigure}[b]{\linewidth}
          \centering
-         %\includegraphics[width=1.06cm]{figures/legend.pdf}
          \includegraphics[width=0.67\textwidth]{figures/result_exp_unb_samples_100_400_800_frac_0.0-1.0a.pdf}
-         \caption{Generalization occurs even if a subclass is removed ($f=0$).}
+         \caption{Rare subclasses removed ($f = 0$): the test accuracy is high from the start and reaches the training accuracy.}
          \label{fig:equivariant-no-sample}
     \end{subfigure}
-    
+
     \vspace{0.5cm}
-    
+
     \begin{subfigure}[b]{\linewidth}
          \centering
          \includegraphics[width=5.5cm]{figures/legend.pdf}
-         
+
          \includegraphics[width=0.67\textwidth]{figures/result_exp_unb_samples_100_400_800_frac_0.0-1.0b.pdf}
-         \caption{An imbalanced sample ($f=0.2$) induces a more classic grokking pattern.}
+         \caption{Rare subclasses sub-sampled ($f = 0.2$).}
          \label{fig:equivariant-few-samples}
     \end{subfigure}
-    \caption{Grokking in the equivariant dataset, where subclasses are structurally similar. Unlike in the equidistant dataset, the model generalizes even when a subclass is absent ($f=0$, top plots).}
+    \caption{Published runs on the equivariant dataset (MLP; mean of ten runs). The vertical axis starts at $0.90$. Unlike in the equidistant dataset, the model generalizes to subclasses that are absent from the training set ($f = 0$, top).}
     \label{fig:shift-equifariant}
 \end{figure*}
 
+\begin{table}[ht]
+    \centering
+    \caption{Equivariant dataset, MLP, seeded grid: number of runs detected as grokking, out of ten, and median test accuracy at step $2{,}000$ and at step $100{,}000$ (early\,/\,final).}
+    \label{tab:grok-eqv}
+    \small
+    \begin{tabular}{llcccccc}
+        \toprule
+         & $f$ & $100$ & $200$ & $500$ & $1000$ & $2000$ & $5000$ \\
+        \midrule
+        \multirow{3}{*}{Detected}
+         & $0$   & 1 & 0 & 0 & 0 & 0 & 0 \\
+         & $0.2$ & 0 & 0 & 0 & 0 & 0 & 0 \\
+         & $1$ (no shift) & 0 & 0 & 0 & 0 & 0 & 0 \\
+        \midrule
+        \multirow{3}{*}{Accuracy}
+         & $0$   & 0.96\,/\,1.00 & 0.98\,/\,1.00 & 0.98\,/\,1.00 & 0.99\,/\,1.00 & 0.99\,/\,1.00 & 1.00\,/\,1.00 \\
+         & $0.2$ & 0.98\,/\,1.00 & 0.99\,/\,1.00 & 0.99\,/\,1.00 & 0.99\,/\,1.00 & 1.00\,/\,1.00 & 1.00\,/\,1.00 \\
+         & $1$ (no shift) & 0.98\,/\,1.00 & 0.99\,/\,1.00 & 0.99\,/\,1.00 & 1.00\,/\,1.00 & 1.00\,/\,1.00 & 1.00\,/\,1.00 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
-% \section{Double descent}
+In the equivariant dataset the subclasses of a class are closer to each other than to the subclasses of any other class, so the retained subclasses of a class cover the region of a removed sibling (Table~\ref{tab:removed-neighbors}). Figure~\ref{fig:shift-equifariant} shows the published runs and Table~\ref{tab:grok-eqv} the seeded grid. With half of the subclasses of every class removed from the training set ($f = 0$), the test accuracy is already $0.96$ to $1.00$ at step $2{,}000$, it reaches $1.00$ at the end at every size, and the final accuracy on the removed subclasses is $1.00$. The model generalizes to subclasses of which it has seen no sample. In the equidistant dataset the same removal leaves the accuracy on the removed subclasses at chance.
+
+This result is transfer between neighboring subclasses, not grokking in the sense of Definition~\ref{grokking-definition}. The definition requires the test accuracy to be far below the training accuracy before the transition ($\sigma_S \ll \sigma_E$), and here it is within a few points of it from the start. A late rise exists (Figure~\ref{fig:shift-equifariant}, from about $0.94$ to $1.00$ for $100$ samples), but it is small, and the rule detects one run in $180$ of the treatment and the no-shift conditions. The contrast between the two datasets supports condition (iii) of the hypothesis: the rare region is recoverable from the retained data when the retained data are its nearest neighbors, and only from its own samples when they are not.
+
+\subsection{Other architectures}
+
+The published article reported the same patterns with a two-layer Transformer and concluded that late generalization is largely independent of the architecture. This chapter does not make that claim. In that model each sample was presented as a sequence of a single token, so the attention weights were identically one and the model did not exercise self-attention; it was, in effect, a residual MLP with layer normalization and dropout. It did not test the Transformer architecture. In the seeded grid, none of the $840$ runs of that model is detected as grokking: the test accuracy reaches the training accuracy together with it, the training accuracy does not converge stably, or the test accuracy never reaches it. A corrected model, in which each of the nine dimension groups of the generator is one token, was run only in pilot experiments, in which it generalized within the first evaluations, without a memorization phase. Whether late generalization can be induced in a Transformer on these datasets, and under which optimization settings, is an open question that this chapter does not answer.
+
+\section{Discussion and limitations}\label{sec:grok-discussion}
+
+\noindent\textbf{What the evidence supports.}
+With the optimization held fixed, the composition of the training set controls how much generalization arrives late. Three observations support this. First, sub-sampling a subclass produces late generalization at training set sizes at which a balanced sample does not, and the control with shuffled structure shows that the effect requires the removed samples to come from a coherent region. Second, the size of the late gain follows the number of rare samples: none without them, a partial gain with one to twelve samples per rare subclass, and a gain that closes the gap with more. Third, when the geometry of the data lets the retained subclasses cover the removed ones, the model generalizes to them without any sample. These observations agree with the three conditions of Section~\ref{sec:grok-hypothesis}.
+
+\noindent\textbf{What it does not support.}
+The published article stated that grokking is more strongly associated with distribution shifts than with sparsity and regularization. The evidence of this chapter does not support a comparison of that kind. The weight decay and the initialization scale were not varied, so their effect was not measured; with small training sets, late generalization occurs without any shift; and the time of the transition does not depend on the shift. The reading that the evidence supports is that the two kinds of factor play different roles: the optimization setting is associated with when the transition occurs, and the composition of the training set with how much of the generalization is deferred to it. A sweep of the initialization scale and of the weight decay with and without shift would test this reading, and it is the most direct extension of the chapter.
+
+\noindent\textbf{An alternative description.}
+The late gain is concentrated on the rare subclasses, so the phenomenon can be described as the slow learning of an under-represented sub-population. We consider this description correct and compatible with ours. Two facts make the case one of late generalization and not only of slow fitting: the training accuracy, which includes the rare training samples, reaches $0.99$ within the first $200$ steps in every run of the grid, thousands of steps before the test accuracy on the rare subclasses rises; and the rise occurs at the same time as the late generalization of the balanced sample at small sizes. The datasets make the sub-population and its distance to the rest of the data explicit, which is what allows the number of rare samples and the geometry to be varied separately.
+
+\noindent\textbf{Limitations.}
+The evidence is behavioral, on two synthetic datasets, with one MLP and one setting of the optimizer. The counts depend on the detection rule, which is conservative for late or partial transitions (Section~\ref{sec:grok-setup}); the conclusions above use only cells in which the counts are $0$ or at least $8$ of ten, together with the accuracies. The two datasets differ in the number of subclasses per class as well as in geometry (Section~\ref{sec:artificial-datasets}), so the contrast between them does not separate proximity from diversity of the retained support. The published runs are not seeded, and their figures cover at most $50{,}000$ steps. The published article also reports an attempt on MNIST, with subclasses obtained by clustering, in which late generalization did not appear; that experiment is not part of this chapter. Finally, the chapter does not examine the internal representations of the models, so it makes no claim about the mechanism of the transition.
+
+\noindent\textbf{Reading for the thesis.}
+The explanation of late generalization that this chapter adds is geometric and measurable: which region of the input space the training set covers with few samples, how many samples, and how far that region is from the retained data. These quantities are chosen in the datasets, and varying them changes the phenomenon in the predicted direction. Chapter~\ref{chpt:interp_adv} follows the same approach in a different setting: a control built on the geometric quantity that the instrument reads changes the interpretation of what the instrument detects.
 
 \end{document}
-
-
-
