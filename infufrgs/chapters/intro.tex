@@ -11,8 +11,10 @@
 % introduction of the thesis proposal). Decisions: thread in the modest form
 % (a control built on the right geometric quantity changes the reading of the
 % phenomenon); two research questions, no numbered hypotheses; the steering
-% line of the proposal is mentioned once, as discontinued; registered title
-% kept, with a subtitle.
+% line of the proposal is mentioned once, as discontinued; title changed on
+% 2026-12-18 from the registered "... of Attention Based Neural Models" to
+% "... of Neural Models: Evidence from Grokking and Adversarial Detection"
+% (to be confirmed with the advisors and the PPGC).
 
 Attention-based neural networks achieve state-of-the-art results in language, vision and multimodal tasks \cite{vaswani2017attention,brown2020gpt3,openai2023gpt4,dosovitskiy2021vit,radford2021clip}. Their behavior is still explained mostly after the fact. When a model generalizes long after it has fitted its training data, or when a detector built on its activations separates attacked inputs from clean ones, an explanation is usually offered in terms of a category: the model generalized late \emph{because of regularization}; the detector fired \emph{because the input is adversarial}. Explanations of this kind are plausible, and plausibility is not faithfulness \cite{jacovi2020faithfulness}: an explanation can agree with intuition and still not describe what the model, or the instrument that reads it, responds to.
 
@@ -53,9 +55,9 @@ Two corrections are also part of the work. Chapter~\ref{chpt:learning_phenomena}
 \section{Scope and title}
 \label{sec:scope}
 
-The title of the thesis, \emph{Towards a Local Interpretation of Attention-Based Neural Models}, names the program in which the two studies were carried out, and the subtitle names what the thesis delivers. Three qualifications are due.
+The title of the thesis, \emph{Towards a Local Interpretation of Neural Models}, names the program in which the two studies were carried out, and the subtitle names what the thesis delivers. Three qualifications are due.
 
-First, the thesis does not interpret an attention mechanism. The model of the second study is a Vision Transformer, and the instrument reads the output of its MLP blocks, averaged over tokens. The model of the first study is a multi-layer perceptron; the Transformer used in the published version of that study did not exercise self-attention, and we report this (Section~\ref{sec:results}). The word \emph{towards} is meant literally: the results are conditions that an interpretation of such models has to satisfy, not an interpretation of their mechanisms.
+First, the two studies use different models. The model of the first study is a multi-layer perceptron; the Transformer used in the published version of that study did not exercise self-attention, and we report this (Section~\ref{sec:results}). The model of the second study is a Vision Transformer, and the instrument reads the output of its MLP blocks, averaged over tokens. The thesis does not interpret an attention mechanism. The word \emph{towards} is meant literally: the results are conditions that an interpretation of neural models has to satisfy, not an interpretation of their mechanisms.
 
 Second, \emph{local} has a precise meaning in each study. In Chapter~\ref{chpt:learning_phenomena} the quantity of interest is defined for a region of the input space, a subclass, and for its distance to the training data. In Chapter~\ref{chpt:interp_adv} it is defined for each input, as the displacement of its activation with respect to the clean version of the same input.
 
